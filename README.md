@@ -207,7 +207,7 @@ Esta prueba crea y borra sus propios objetivos/hitos; rechaza el puerto habitual
 - 34 pruebas de navegador correctas y cinco integraciones optativas omitidas en la suite ordinaria. Ejecutadas por separado y correctas: CRUD real de notas desde el navegador y lectura de Git real.
 - Referencias a commit, rama e hito verificadas contra API y repositorio reales en contenedor desechable. Nota conservada y editable tras borrar su hito. HTML/JavaScript e imágenes remotas cubiertos por pruebas de navegador.
 - Smoke del contenedor correcto. Instancia habitual healthy con esquema `0005`; proyectos, objetivos e hitos comparados íntegramente con la copia previa y conservados. Sin notas de prueba en datos del usuario; contenedor desechable eliminado.
-- Copia previa en `/data/pre-phase-d.sqlite3`, dentro del volumen. No sustituye una copia externa. Código sin remoto ni push. El MVP de las cuatro fases queda implementado; sigue pendiente la comprobación con un repositorio privado y token real del usuario.
+- Copia previa en `/data/pre-phase-d.sqlite3`, dentro del volumen. No sustituye una copia externa. Al verificar la entrega, `origin` apunta a `https://github.com/ONE-18/project-viewer.git`; el agente no lo ha modificado ni ha realizado push. El MVP de las cuatro fases queda implementado; sigue pendiente la comprobación con un repositorio privado y token real del usuario.
 
 Para probar notas: abrir el proyecto, pestaña Notas, crear una nota con `# Título` y `**negrita**`, comprobar la vista previa, guardar, editar y recargar. Probar el enlace opcional a una rama existente, SHA completo o hito. El borrado requiere confirmación.
 
