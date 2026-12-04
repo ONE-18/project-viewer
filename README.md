@@ -2,16 +2,29 @@
 
 Panel personal self-hosted para visualizar proyectos cuyos repositorios permanecen en GitHub. No sustituye GitHub ni escribe en los repositorios remotos. Licencia MIT.
 
-## Estado: fase (b)
+## Estado: fase (c)
 
-Implementado: un contenedor, API FastAPI, SQLite con migraciones Alembic automáticas, frontend React/TypeScript, tema claro/oscuro y acceso opcional con contraseña. Alta de repositorios GitHub, sincronización inicial/manual/periódica y grafo con ramas, merges, tags y detalle de commits.
+Implementado: un contenedor, API FastAPI, SQLite con migraciones Alembic automáticas, frontend React/TypeScript, tema claro/oscuro y acceso opcional con contraseña. Alta de repositorios GitHub, sincronización inicial/manual/periódica y grafo con ramas, merges, tags y detalle de commits. Objetivos por proyecto con lista/Kanban e hitos de versión con progreso calculado.
 
 Pendiente, por fases:
 
-- (c) Objetivos, lista/Kanban e hitos de versión.
 - (d) Notas Markdown y enlaces.
 
 No hay proyectos ni métricas ficticias. Los repositorios se añaden por URL HTTPS de github.com. GitHub Enterprise, SSH y URLs con credenciales, parámetros o fragmentos no se admiten.
+
+## Objetivos e hitos
+
+Dentro de cada proyecto, la planificación es local y no crea issues, releases ni tags en GitHub. Se puede trabajar en objetivos e hitos aunque falle la sincronización de Git.
+
+- Objetivos: título, descripción, estado pendiente/en curso/hecho, fecha objetivo opcional e hito opcional. La vista Kanban permite cambiar el estado mediante controles accesibles; no requiere arrastrar tarjetas.
+- Hitos: versión (por ejemplo `v1.0`), descripción, fecha opcional y vínculo opcional a un tag ya descargado de Git.
+- El progreso del hito es el porcentaje de sus objetivos hechos. Sin objetivos, es 0 %. Cambiar estados, reasignar o borrar objetivos recalcula el progreso.
+- Eliminar un hito conserva sus objetivos, que quedan sin hito. Las eliminaciones se confirman en la interfaz.
+- Las versiones son únicas dentro de cada proyecto, distinguiendo mayúsculas/minúsculas. Objetivos e hitos de distintos proyectos no se pueden vincular.
+- El selector de tags requiere una sincronización Git correcta. No es necesario elegir tag para guardar un hito. Si un tag desaparece después de Git, el texto del vínculo se conserva: no se elimina la planificación.
+- Fechas sin hora en formato `YYYY-MM-DD`; título y versión hasta 200 caracteres, descripciones hasta 20 000. Se rechazan títulos/versiones vacíos o estados desconocidos.
+
+API: `GET/POST /api/projects/{id}/goals` y `/milestones`; `PATCH/DELETE` sobre el identificador del objetivo o hito correspondiente. `GET /api/projects/{id}/tags` lista los tags locales. `PATCH` modifica solo los campos enviados; `null` elimina fechas o enlaces opcionales. `DELETE` correcto devuelve 204, sin cuerpo. Todas estas rutas respetan la autenticación configurada.
 
 ## Ejecutar
 
@@ -98,6 +111,9 @@ En el navegador:
 4. Opcionalmente activar contraseña, probar una incorrecta, entrar y cerrar sesión.
 5. Seleccionar una rama y un commit; comprobar autor, fecha, mensaje y archivos cambiados.
 6. Comprobar tags y merges en un repositorio que los contenga; pulsar sincronizar y verificar que vuelve al estado listo.
+7. Crear un hito `v1.0` y dos objetivos vinculados. Marcar uno como hecho y comprobar progreso del 50 %; marcar el segundo y comprobar 100 %.
+8. Alternar lista/Kanban y comprobar fechas y estados. Editar un objetivo y recargar: debe persistir.
+9. Eliminar el hito tras confirmar y verificar que los objetivos siguen existiendo, sin hito.
 
 API:
 
@@ -160,6 +176,24 @@ docker compose run --rm --no-deps -e PYTHONPATH=/app -v "$PWD/tests:/checks:ro" 
 - Imagen construida y smoke de UID 10001/SQLite/estáticos/volumen correcto. Servicio habitual actualizado y healthy en localhost:8080; conserva el volumen y está vacío, sin repositorios de prueba.
 - Eliminados los contenedores desechables de prueba. No se ha probado un repositorio privado con token real: el mecanismo de credenciales se valida en pruebas aisladas, sin utilizar secretos del usuario.
 - Pendientes (c) y (d). El repositorio de código sigue sin remoto ni push.
+
+### Validación de la fase (c), equipo omarchy
+
+- 102 pruebas de backend correctas y Ruff sin errores. Incluyen validaciones, aislamiento por proyecto, progreso, vínculos a tags, desasociación, persistencia y migraciones desde fases anteriores.
+- 30 pruebas de navegador correctas contra la imagen construida (cuatro integraciones optativas omitidas en la suite ordinaria). Además pasaron por separado la lectura de Git real y el CRUD de planificación real: crear/editar/borrar hito y objetivo, vínculo a tag existente, cambio de estado, progreso al 100 % y conservación del objetivo al borrar su hito.
+- Compilación TypeScript/Vite y smoke de contenedor sin root correctos. Pruebas de escritura realizadas únicamente en instancia desechable, luego eliminada.
+- Instancia habitual actualizada a esquema `0004` y healthy. Metadatos de proyectos comparados con copia SQLite anterior: conservados. Sin objetivos/hitos de prueba en datos del usuario y sin infracciones de claves foráneas.
+- Copia preventiva realizada mediante SQLite backup en `/data/pre-phase-c.sqlite3`, dentro del mismo volumen de la aplicación. Es una copia previa a la migración, no sustituye un backup externo.
+- Pendiente únicamente la fase (d), notas Markdown. Sin remoto Git ni push.
+
+Integración de planificación opcional (solo contra instancia desechable con un proyecto ya añadido):
+
+```sh
+cd frontend
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:18080 PLAYWRIGHT_PLANNING_PROJECT_ID=1 PLAYWRIGHT_PLANNING_WRITE=1 npm test -- --grep 'CRUD real'
+```
+
+Esta prueba crea y borra sus propios objetivos/hitos; rechaza el puerto habitual 8080. El proyecto debe tener el repositorio sincronizado para comprobar también tags existentes.
 
 ## Estructura y decisiones
 
