@@ -1,4 +1,5 @@
 import os
+import asyncio
 import re
 import secrets
 import time
@@ -9,14 +10,16 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, delete, select, text
+from sqlalchemy import create_engine, delete, text
 from sqlalchemy.orm import Session
 
-from app.models import LoginSession, Project
+from app.models import LoginSession
+from app.projects import project_router
+from app.sync import SyncManager
 from app.security import token_digest, verify_password
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,6 +31,8 @@ class Settings:
     static_dir: Path = field(default_factory=lambda: ROOT / "frontend" / "dist")
     password_hash: str = field(default_factory=lambda: os.getenv("APP_PASSWORD_HASH", ""))
     cookie_secure: bool = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "false").lower() == "true")
+    github_token: str = field(default_factory=lambda: os.getenv("GITHUB_TOKEN", ""), repr=False)
+    sync_interval_seconds: int = field(default_factory=lambda: int(os.getenv("SYNC_INTERVAL_SECONDS", "900")))
 
 
 class LoginBody(BaseModel):
@@ -41,6 +46,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ):
         raise ValueError("APP_PASSWORD_HASH no es un hash scrypt válido")
     login_attempts = deque(maxlen=10)
+    if settings.sync_interval_seconds < 10:
+        raise ValueError("SYNC_INTERVAL_SECONDS debe ser al menos 10")
 
     @asynccontextmanager
     async def lifespan(app):
@@ -56,8 +63,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
         app.state.engine = engine
-        yield
-        engine.dispose()
+        from app.git_service import GitService
+        app.state.git_service = GitService(settings.data_dir / "repos", settings.github_token)
+        manager = SyncManager(engine, app.state.git_service)
+        app.state.sync_manager = manager
+        await asyncio.to_thread(manager.enqueue_all)
+
+        async def periodically_sync():
+            while True:
+                await asyncio.sleep(settings.sync_interval_seconds)
+                await asyncio.to_thread(manager.enqueue_all)
+
+        task = asyncio.create_task(periodically_sync())
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            await asyncio.to_thread(manager.shutdown)
+            engine.dispose()
 
     app = FastAPI(title="Project Viewer", lifespan=lifespan)
 
@@ -128,13 +155,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                httponly=True, samesite="strict")
         return {"ok": True}
 
-    @app.get("/api/projects", dependencies=[Depends(require_auth)])
-    def projects():
-        with Session(app.state.engine) as db:
-            return [
-                {"id": p.id, "name": p.name, "repo_url": p.repo_url}
-                for p in db.scalars(select(Project).order_by(Project.id))
-            ]
+    app.include_router(project_router(app, require_auth))
 
     if settings.static_dir.is_dir():
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="frontend")

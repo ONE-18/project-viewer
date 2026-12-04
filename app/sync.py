@@ -1,0 +1,73 @@
+"""One bounded worker for repository synchronization and persistent status."""
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Project
+
+
+class SyncManager:
+    def __init__(self, engine, service):
+        self.engine = engine
+        self.service = service
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="git-sync")
+        self.lock = threading.Lock()
+        self.pending = set()
+
+    def enqueue(self, project_id: int) -> bool:
+        with self.lock:
+            if project_id in self.pending or len(self.pending) >= 32:
+                return False
+            self.pending.add(project_id)
+            with Session(self.engine) as db:
+                project = db.get(Project, project_id)
+                if project is None:
+                    self.pending.remove(project_id)
+                    return False
+                project.sync_status = "pending"
+                project.sync_error = None
+                db.commit()
+            self.executor.submit(self._sync, project_id)
+            return True
+
+    def enqueue_all(self):
+        with Session(self.engine) as db:
+            ids = list(db.scalars(select(Project.id)))
+        for project_id in ids:
+            self.enqueue(project_id)
+
+    def _sync(self, project_id):
+        try:
+            with Session(self.engine) as db:
+                project = db.get(Project, project_id)
+                project.sync_status = "syncing"
+                url = project.repo_url
+                db.commit()
+            try:
+                result = self.service.sync(project_id, url)
+            except Exception:
+                # Never return raw Git output, URLs or credentials in diagnostics.
+                with Session(self.engine) as db:
+                    project = db.get(Project, project_id)
+                    project.sync_status = "error"
+                    project.sync_error = (
+                        "No se pudo sincronizar. Comprueba el repositorio, la red y los permisos del token."
+                    )
+                    db.commit()
+            else:
+                with Session(self.engine) as db:
+                    project = db.get(Project, project_id)
+                    project.default_branch = result.get("default_branch")
+                    project.last_synced_at = datetime.now(timezone.utc)
+                    project.sync_status = "ready"
+                    project.sync_error = None
+                    db.commit()
+        finally:
+            with self.lock:
+                self.pending.discard(project_id)
+
+    def shutdown(self):
+        self.executor.shutdown(wait=True, cancel_futures=True)
