@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Planning } from './planning';
+import { Notes } from './notes';
 
 export type Project = { id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
 type Commit = { sha: string; parents: string[]; author: string; email: string; date: string; message: string; refs: string[] };
@@ -89,7 +90,7 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
   const [busy, setBusy] = useState(false);
   const [pollRetry, setPollRetry] = useState(0);
   const [branches, setBranches] = useState<string[]>([]);
-  const [tab, setTab] = useState<'history' | 'goals' | 'milestones'>('history');
+  const [tab, setTab] = useState<'history' | 'goals' | 'milestones' | 'notes'>('history');
   function update(next: Project) {
     setProjects(previous => previous.some(p => p.id === next.id) ? previous.map(p => p.id === next.id ? next : p) : [...previous, next]);
   }
@@ -150,9 +151,9 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
     <div className="project-toolbar"><label>Proyecto<select aria-label="Proyecto" value={project.id} onChange={event => { setId(event.target.value); setBranch(''); setBranches([]); setGraph(null); setSha(''); setRetry(r => r + 1); }}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{branches.map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
     <p className="project-url">{project.repo_url}</p>
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
-    <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Objetivos'], ['milestones', 'Hitos']] as const).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => setTab(value)}>{label}</button>)}</div>
+    <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Objetivos'], ['milestones', 'Hitos'], ['notes', 'Notas']] as const).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => setTab(value)}>{label}</button>)}</div>
     <div role="tabpanel" id="project-panel" aria-labelledby={`tab-${tab}`}>
-    {tab !== 'history' ? <Planning key={String(project.id)} projectId={project.id} tab={tab} /> : active ? <p role="status">{project.sync_status === 'pending' ? 'Pendiente de sincronización…' : 'Sincronizando…'}</p> : project.sync_status === 'error' ? <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'}</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div> : <>
+    {tab === 'notes' ? <Notes key={String(project.id)} projectId={project.id} /> : tab !== 'history' ? <Planning key={String(project.id)} projectId={project.id} tab={tab} /> : active ? <p role="status">{project.sync_status === 'pending' ? 'Pendiente de sincronización…' : 'Sincronizando…'}</p> : project.sync_status === 'error' ? <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'}</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div> : <>
     {error ? <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar grafo</button></div> : !graph ? <p role="status">Cargando historial…</p> : <div className="workspace-columns"><section className="graph-panel" aria-label="Historial de commits"><CommitGraph graph={graph} selected={sha} onSelect={setSha} /></section><section className="detail-panel" aria-label="Detalle del commit" aria-live="polite"><h3>Detalle del commit</h3>{!sha ? <p>Selecciona un commit para ver sus cambios.</p> : detailError ? <div role="alert"><p>{detailError}</p><button onClick={() => { const old = sha; setSha(''); setTimeout(() => setSha(old), 0); }}>Reintentar detalle</button></div> : !detail ? <p role="status">Cargando detalle…</p> : <><code className="full-sha">{detail.sha}</code><p>{detail.author} &lt;{detail.email}&gt;</p><time dateTime={detail.date}>{date(detail.date)}</time><pre className="commit-message">{detail.message}</pre><h4>Padres</h4>{detail.parents.length ? <ul>{detail.parents.map(parent => <li key={parent}><code>{parent}</code></li>)}</ul> : <p>Commit raíz</p>}<h4>Archivos modificados</h4>{!detail.files.length && <p>Sin archivos modificados.</p>}<ul className="file-list">{detail.files.map(file => <li key={file.path}><span className="file-path">{file.path}</span><span>{file.status}</span><span>{file.additions === null && file.deletions === null ? 'Sin estadísticas' : <><span className="additions">{file.additions === null ? '?' : `+${file.additions}`}</span> / <span className="deletions">{file.deletions === null ? '?' : `−${file.deletions}`}</span></>}</span></li>)}</ul>{detail.files_truncated && <p className="notice">Lista de archivos truncada.</p>}</>}</section></div>}
     </>}
     </div>
