@@ -16,9 +16,9 @@ test('muestra el dashboard vacío real, sin proyectos de ejemplo', async ({ page
   await expect(page.getByRole('heading', { name: 'Project Viewer', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tus proyectos' })).toBeVisible();
   await expect(page.getByText('Todavía no hay proyectos')).toBeVisible();
-  await expect(page.getByText(/fase b/i)).toBeVisible();
+  await expect(page.getByLabel('URL de GitHub')).toBeVisible();
   expect(await (await projects).json()).toEqual([]);
-  await expect(page.getByRole('button', { name: /crear|añadir|nuevo proyecto/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Añadir proyecto' })).toBeVisible();
 });
 
 test('permite alternar el tema y lo conserva tras recargar', async ({ page }) => {
@@ -56,7 +56,7 @@ test('ofrece reintentar tras un error real de la API', async ({ page }) => {
   await expect(page.getByText('Todavía no hay proyectos')).toBeVisible();
 });
 
-test('no presenta el estado vacío si la API devuelve proyectos inesperados', async ({ page }) => {
+test('no presenta el estado vacío si la API devuelve proyectos malformados', async ({ page }) => {
   await page.route('**/api/projects', route => route.fulfill({ json: [{ id: 'test-only' }] }));
   await page.goto('/');
   await expect(page.getByRole('alert')).toContainText('No se ha podido cargar');

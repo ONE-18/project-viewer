@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'react';
+
+export type Project = { id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
+type Commit = { sha: string; parents: string[]; author: string; email: string; date: string; message: string; refs: string[] };
+type Graph = { commits: Commit[]; branches: string[]; tags: { name: string; sha: string }[]; truncated: boolean };
+type Detail = Omit<Commit, 'refs'> & { files: { path: string; status: string; additions: number | null; deletions: number | null }[]; files_truncated: boolean };
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`/api/${path}`, { ...options, credentials: 'same-origin' });
+  if (!response.ok) {
+    let message = 'No se ha podido conectar con el servidor.';
+    try { const body = await response.json(); if (typeof body.detail === 'string') message = body.detail; } catch { /* No todas las respuestas de error son JSON. */ }
+    throw new ApiError(response.status, message);
+  }
+  return response.json() as Promise<T>;
+}
+const segment = encodeURIComponent;
+const date = (value: string) => { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString('es'); };
+
+// Cada padre ocupa un carril pendiente hasta encontrar su commit. Los carriles
+// se liberan solo al consumir el nodo: las aristas nunca dependen de la fila vecina.
+function layout(commits: Commit[]) {
+  const lanes: (string | null)[] = [];
+  return commits.map(commit => {
+    let lane = lanes.indexOf(commit.sha);
+    if (lane < 0) { lane = lanes.indexOf(null); if (lane < 0) lane = lanes.length; }
+    lanes[lane] = null;
+    commit.parents.forEach((parent, index) => {
+      if (lanes.includes(parent)) return;
+      let slot = index === 0 && lanes[lane] === null ? lane : lanes.indexOf(null);
+      if (slot < 0) slot = lanes.length;
+      lanes[slot] = parent;
+    });
+    return { commit, lane };
+  });
+}
+
+function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: string; onSelect: (sha: string) => void }) {
+  const nodes = layout(graph.commits);
+  const positions = new Map(nodes.map((node, row) => [node.commit.sha, { x: 22 + node.lane * 22, y: row * 100 + 50 }]));
+  const width = Math.max(66, ...nodes.map(n => 44 + n.lane * 22));
+  return <>
+    {graph.truncated && <p className="notice">Historial truncado: puede haber padres fuera de la ventana de 100 commits.</p>}
+    {!nodes.length ? <p role="status">Esta rama no tiene commits disponibles.</p> : <div className="history">
+      <svg role="img" aria-label="Grafo de commits" width={width} height={nodes.length * 100} viewBox={`0 0 ${width} ${nodes.length * 100}`}>
+        <title>Relaciones reales entre commits y sus padres</title>
+        {nodes.flatMap(({ commit }) => commit.parents.map(parent => {
+          const start = positions.get(commit.sha)!;
+          const end = positions.get(parent);
+          const y = end?.y ?? nodes.length * 100 - 4;
+          const x = end?.x ?? start.x;
+          return <path key={`${commit.sha}-${parent}`} data-child={commit.sha} data-parent={parent} data-outside={String(!end)} d={`M ${start.x} ${start.y} C ${start.x} ${(start.y + y) / 2}, ${x} ${(start.y + y) / 2}, ${x} ${y}`} strokeDasharray={end ? undefined : '4 4'} className={`graph-edge lane-${(nodes.find(n => n.commit.sha === parent)?.lane ?? 0) % 5}`}><title>{commit.sha} → {parent}{!end ? ' (fuera de la ventana)' : ''}</title></path>;
+        }))}
+        {nodes.map(({ commit, lane }) => <circle key={commit.sha} data-commit={commit.sha} cx={positions.get(commit.sha)!.x} cy={positions.get(commit.sha)!.y} r={commit.parents.length > 1 ? 7 : 5} className={`graph-node lane-${lane % 5}`} />)}
+      </svg>
+      <ol className="commit-list">{nodes.map(({ commit }) => <li key={commit.sha}>
+        <button className="commit-button" aria-pressed={selected === commit.sha} onClick={() => onSelect(commit.sha)}><span className="commit-title">{commit.message.split('\n')[0]}</span><code>{commit.sha.slice(0, 7)}</code><span className="commit-meta">{commit.author} · <time dateTime={commit.date}>{date(commit.date)}</time></span></button>
+        <div className="refs">{commit.refs.filter(ref => !ref.startsWith('tag: ')).map(ref => <span className="ref branch" key={ref}>Rama: {ref}</span>)}{graph.tags.filter(tag => tag.sha === commit.sha).map(tag => <span className="ref tag" key={tag.name}>Etiqueta: {tag.name}</span>)}</div>
+      </li>)}</ol>
+    </div>}
+    {!graph.truncated && graph.commits.some(c => c.parents.some(p => !positions.has(p))) && <p className="notice">Hay padres fuera de la ventana del historial.</p>}
+  </>;
+}
+
+export function Projects({ projects: initialProjects }: { projects: Project[] }) {
+  const [projects, setProjects] = useState(initialProjects);
+  const [id, setId] = useState(projects[0]?.id || '');
+  const project = projects.find(p => String(p.id) === String(id)) || projects[0];
+  const [branch, setBranch] = useState('');
+  const [graph, setGraph] = useState<Graph | null>(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [sha, setSha] = useState('');
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [detailError, setDetailError] = useState('');
+  const [url, setUrl] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pollRetry, setPollRetry] = useState(0);
+  const [branches, setBranches] = useState<string[]>([]);
+  function update(next: Project) {
+    setProjects(previous => previous.some(p => p.id === next.id) ? previous.map(p => p.id === next.id ? next : p) : [...previous, next]);
+  }
+  useEffect(() => {
+    const pending = projects.filter(p => p.sync_status === 'pending' || p.sync_status === 'syncing');
+    if (!pending.length) return;
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      void Promise.all(pending.map(p => request<Project>(`projects/${segment(p.id)}`, { signal: abort.signal }))).then(results => {
+        if (!abort.signal.aborted) { results.forEach(update); setActionError(''); }
+      }).catch(e => { if (!abort.signal.aborted) { setActionError(e.message); setPollRetry(r => r + 1); } });
+    }, 2000);
+    return () => { clearTimeout(timer); abort.abort(); };
+  }, [projects, pollRetry]);
+  async function add(event: React.FormEvent) {
+    event.preventDefault(); setActionError('');
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com' || parsed.port || parsed.username || parsed.password || !/^\/[^/]+\/[^/]+\/?$/.test(parsed.pathname) || parsed.search || parsed.hash) throw new Error();
+    } catch { setActionError('Introduce una URL https://github.com/propietario/repositorio válida.'); return; }
+    setBusy(true);
+    try {
+      const next = await request<Project>('projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+      update(next); setId(next.id); setBranch(''); setBranches([]); setGraph(null); setSha(''); setUrl('');
+    } catch (e) { setActionError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  async function sync() {
+    if (!project) return;
+    setBusy(true); setActionError('');
+    try { update(await request<Project>(`projects/${segment(project.id)}/sync`, { method: 'POST' })); setGraph(null); setSha(''); }
+    catch (e) { setActionError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => {
+    if (!project || project.sync_status !== 'ready') return;
+    const abort = new AbortController();
+    setGraph(null); setError(''); setSha(''); setDetail(null);
+    void request<Graph>(`projects/${segment(project.id)}/graph?${new URLSearchParams({ ...(branch ? { branch } : {}), limit: '100' })}`, { signal: abort.signal }).then(next => { setGraph(next); setBranches(next.branches); }).catch(e => {
+      if (abort.signal.aborted) return;
+      if (e instanceof ApiError && e.status === 409) update({ ...project, sync_status: 'syncing' });
+      else setError(e.message);
+    });
+    return () => abort.abort();
+  }, [project?.id, project?.sync_status, branch, retry]);
+  useEffect(() => {
+    setDetail(null); setDetailError('');
+    if (!sha || !project) return;
+    const abort = new AbortController();
+    void request<Detail>(`projects/${segment(project.id)}/commits/${segment(sha)}`, { signal: abort.signal }).then(setDetail).catch(e => { if (!abort.signal.aborted) setDetailError(e.message); });
+    return () => abort.abort();
+  }, [project?.id, sha]);
+  const active = project?.sync_status === 'pending' || project?.sync_status === 'syncing';
+  return <>
+    <form className="add-project" onSubmit={event => void add(event)}><label htmlFor="repo-url">URL de GitHub</label><div><input id="repo-url" type="url" required placeholder="https://github.com/propietario/repositorio" value={url} onChange={event => setUrl(event.target.value)} disabled={busy} /><button type="submit" disabled={busy}>Añadir proyecto</button></div></form>
+    {actionError && <p className="error-message" role="alert">{actionError}</p>}
+    {!project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
+    <div className="project-toolbar"><label>Proyecto<select aria-label="Proyecto" value={project.id} onChange={event => { setId(event.target.value); setBranch(''); setBranches([]); setGraph(null); setSha(''); setRetry(r => r + 1); }}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{branches.map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
+    <p className="project-url">{project.repo_url}</p>
+    {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
+    {active ? <p role="status">{project.sync_status === 'pending' ? 'Pendiente de sincronización…' : 'Sincronizando…'}</p> : project.sync_status === 'error' ? <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'}</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div> : <>
+    {error ? <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar grafo</button></div> : !graph ? <p role="status">Cargando historial…</p> : <div className="workspace-columns"><section className="graph-panel" aria-label="Historial de commits"><CommitGraph graph={graph} selected={sha} onSelect={setSha} /></section><section className="detail-panel" aria-label="Detalle del commit" aria-live="polite"><h3>Detalle del commit</h3>{!sha ? <p>Selecciona un commit para ver sus cambios.</p> : detailError ? <div role="alert"><p>{detailError}</p><button onClick={() => { const old = sha; setSha(''); setTimeout(() => setSha(old), 0); }}>Reintentar detalle</button></div> : !detail ? <p role="status">Cargando detalle…</p> : <><code className="full-sha">{detail.sha}</code><p>{detail.author} &lt;{detail.email}&gt;</p><time dateTime={detail.date}>{date(detail.date)}</time><pre className="commit-message">{detail.message}</pre><h4>Padres</h4>{detail.parents.length ? <ul>{detail.parents.map(parent => <li key={parent}><code>{parent}</code></li>)}</ul> : <p>Commit raíz</p>}<h4>Archivos modificados</h4>{!detail.files.length && <p>Sin archivos modificados.</p>}<ul className="file-list">{detail.files.map(file => <li key={file.path}><span className="file-path">{file.path}</span><span>{file.status}</span><span>{file.additions === null && file.deletions === null ? 'Sin estadísticas' : <><span className="additions">{file.additions === null ? '?' : `+${file.additions}`}</span> / <span className="deletions">{file.deletions === null ? '?' : `−${file.deletions}`}</span></>}</span></li>)}</ul>{detail.files_truncated && <p className="notice">Lista de archivos truncada.</p>}</>}</section></div>}
+    </>}
+  </section>}
+  </>;
+}

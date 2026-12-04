@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import './styles.css';
+import { Projects, type Project } from './projects';
 
 type Session = { authenticated: boolean; auth_required: boolean };
 
@@ -18,6 +19,7 @@ function App() {
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
 
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,11 +72,11 @@ function App() {
       }
       setSession(nextSession);
       if (!nextSession.auth_required || nextSession.authenticated) {
-        const projects = await api<unknown[]>('projects');
-        // Esta fase solo admite la colección vacía. No ocultar datos como si no existieran.
-        if (!Array.isArray(projects) || projects.length !== 0) {
-          throw new Error('Respuesta de proyectos no compatible con esta fase.');
+        const projects = await api<Project[]>('projects');
+        if (!Array.isArray(projects) || projects.some(p => !p.id || !p.name || !p.repo_url || !['pending', 'syncing', 'ready', 'error'].includes(p.sync_status))) {
+          throw new Error('Respuesta de proyectos no válida.');
         }
+        setProjects(projects);
       }
     } catch {
       setError('No hemos podido cargar tus proyectos. Comprueba la conexión e inténtalo de nuevo.');
@@ -97,7 +99,7 @@ function App() {
         <div className="page-intro"><p className="eyebrow">TU ESPACIO DE TRABAJO</p><h2>Tus proyectos</h2><p>Una mirada clara a lo que estás construyendo.</p></div>
         {loading ? <div className="state-panel" role="status">Cargando tu espacio…</div>
           : error ? <div className="state-panel" role="alert"><h3>No se ha podido cargar</h3><p>{error}</p><button onClick={() => void load()}>Reintentar</button></div>
-            : session && <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Este espacio está listo, pero aún no tiene proyectos que mostrar.</p><div className="phase-note"><span className="status-dot" aria-hidden="true" /><p><strong>Fase a · La base está lista</strong><br />La incorporación de proyectos llegará en la fase b. Por ahora, no necesitas hacer nada.</p></div></section>}
+            : session && <Projects projects={projects} />}
         </>}
       </main>
       <footer>Project Viewer <span aria-hidden="true">·</span> Un espacio para tus ideas.</footer>

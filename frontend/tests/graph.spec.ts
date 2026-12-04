@@ -1,0 +1,110 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const project = { id: 'p1', name: 'equipo/repo', repo_url: 'https://github.com/equipo/repo', default_branch: 'main', last_synced_at: '2026-01-01T12:00:00Z', sync_status: 'ready', sync_error: null };
+const commit = (sha: string, parents: string[], message: string, refs: string[] = []) => ({ sha, parents, message, refs, author: 'Ana', email: 'ana@example.test', date: '2026-01-01T12:00:00Z' });
+const graph = { commits: [commit('aaaaaaa', ['bbbbbbb', 'ccccccc'], 'Merge real', ['main']), commit('bbbbbbb', ['ddddddd'], 'Cambio principal'), commit('ccccccc', ['ddddddd'], 'Cambio lateral', ['feature']), commit('ddddddd', ['eeeeeee'], 'Base')], branches: ['main', 'feature'], tags: [{ name: 'v1.0', sha: 'aaaaaaa' }], truncated: true };
+async function setup(page: Page) {
+  await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
+  await page.route('**/api/projects', r => r.fulfill({ json: [project] }));
+  await page.route('**/api/projects/p1/graph?*', r => r.fulfill({ json: new URL(r.request().url()).searchParams.get('branch') === 'feature' ? { ...graph, commits: [graph.commits[2], graph.commits[3]] } : graph }));
+}
+
+test('dibuja padres de merge en carriles distintos, etiquetas y límite sin inventar commits', async ({ page }) => {
+  await setup(page);
+  await page.goto('/');
+  const svg = page.getByRole('img', { name: 'Grafo de commits' });
+  await expect(svg).toBeVisible();
+  await expect(svg.locator('[data-commit]')).toHaveCount(4);
+  await expect(svg.locator('[data-child="aaaaaaa"][data-parent]')).toHaveCount(2);
+  await expect(svg.locator('[data-child="ccccccc"][data-parent="ddddddd"]')).toHaveCount(1);
+  const geometry = await svg.evaluate(svg => [...svg.querySelectorAll<SVGPathElement>('path[data-outside="false"]')].map(edge => {
+    const child = svg.querySelector<SVGCircleElement>(`circle[data-commit="${edge.dataset.child}"]`)!;
+    const parent = svg.querySelector<SVGCircleElement>(`circle[data-commit="${edge.dataset.parent}"]`)!;
+    const start = edge.getPointAtLength(0), end = edge.getPointAtLength(edge.getTotalLength());
+    return Math.abs(start.x - child.cx.baseVal.value) < .1 && Math.abs(start.y - child.cy.baseVal.value) < .1 && Math.abs(end.x - parent.cx.baseVal.value) < .1 && Math.abs(end.y - parent.cy.baseVal.value) < .1;
+  }));
+  expect(geometry.every(Boolean)).toBe(true);
+  const b = await svg.locator('[data-commit="bbbbbbb"]').getAttribute('cx');
+  const c = await svg.locator('[data-commit="ccccccc"]').getAttribute('cx');
+  expect(b).not.toBe(c);
+  await expect(svg.locator('[data-parent="eeeeeee"]')).toHaveAttribute('data-outside', 'true');
+  await expect(page.getByText('Etiqueta: v1.0', { exact: true })).toBeVisible();
+  await expect(page.getByText('Rama: main', { exact: true })).toBeVisible();
+  await expect(page.getByText(/padres fuera de la ventana/i)).toBeVisible();
+});
+
+test('cambia rama y muestra detalle accesible de commit con archivos y valores desconocidos', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/projects/p1/commits/ccccccc', r => r.fulfill({ json: { ...graph.commits[2], message: 'Cambio lateral\n\nExplicación completa', files: [{ path: 'src/app.ts', status: 'modified', additions: 12, deletions: 3 }, { path: 'image.png', status: 'added', additions: null, deletions: null }], files_truncated: true } }));
+  await page.goto('/');
+  await page.getByLabel('Rama', { exact: true }).selectOption('feature');
+  await expect(page.getByRole('button', { name: /aaaaaaa/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /ccccccc/ }).click();
+  const detail = page.getByRole('region', { name: 'Detalle del commit' });
+  await expect(detail).toContainText('Explicación completa');
+  await expect(detail).toContainText('ana@example.test');
+  await expect(detail).toContainText('src/app.ts');
+  await expect(detail).toContainText('+12');
+  await expect(detail).toContainText('−3');
+  await expect(detail).toContainText('Sin estadísticas');
+  await expect(detail).toContainText('Lista de archivos truncada');
+});
+
+for (const width of [320, 375, 768, 1440]) {
+  test(`historial accesible y sin desbordamiento a ${width}px en ambos temas`, async ({ page }) => {
+    await setup(page);
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto('/');
+    await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible();
+    for (const theme of ['oscuro', 'claro']) {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const edge = page.locator('.graph-edge').first();
+      expect(await edge.evaluate(el => getComputedStyle(el).fill)).toBe('none');
+      await page.getByRole('button', { name: `Activar tema ${theme}` }).click();
+    }
+    await page.getByRole('button', { name: /aaaaaaa/ }).focus();
+    await expect(page.getByRole('button', { name: /aaaaaaa/ })).toBeFocused();
+  });
+}
+
+test('el selector cambia proyecto y limpia la rama anterior', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/projects', r => r.fulfill({ json: [project, { ...project, id: 'p2', name: 'otro/repo' }] }));
+  await page.route('**/api/projects/p2/graph?*', route => {
+    expect(new URL(route.request().url()).searchParams.has('branch')).toBe(false);
+    return route.fulfill({ json: { ...graph, commits: [commit('fffffff', [], 'Otro proyecto')], branches: ['develop'] } });
+  });
+  await page.goto('/');
+  await page.getByLabel('Rama', { exact: true }).selectOption('feature');
+  await page.getByLabel('Proyecto', { exact: true }).selectOption('p2');
+  await expect(page.getByRole('button', { name: /fffffff/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /ccccccc/ })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Detalle del commit' })).toContainText('Selecciona un commit');
+});
+
+test('selecciona IDs numéricos SQLite y distingue tags', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/projects', r => r.fulfill({ json: [{ ...project, id: 1 }, { ...project, id: 2, name: 'segundo' }] }));
+  for (const id of [1, 2]) {
+    await page.route(`**/api/projects/${id}/graph?*`, r => r.fulfill({ json: { ...graph, tags: [{ name: 'v1.0', sha: id === 1 ? '1111111' : '2222222' }], commits: [commit(id === 1 ? '1111111' : '2222222', [], `Proyecto ${id}`, ['main', 'tag: v1.0'])] } }));
+  }
+  await page.goto('/');
+  await page.getByLabel('Proyecto', { exact: true }).selectOption('2');
+  await expect(page.getByRole('button', { name: /2222222/ })).toBeVisible();
+  await expect(page.getByText('Rama: tag: v1.0', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Etiqueta: v1.0', { exact: true })).toBeVisible();
+});
+
+test('se recupera de errores de grafo y detalle sin ocultarlos como vacíos', async ({ page }) => {
+  await setup(page);
+  let graphs = 0, details = 0;
+  await page.route('**/api/projects/p1/graph?*', r => r.fulfill(++graphs === 1 ? { status: 503, json: { detail: 'Grafo temporalmente no disponible' } } : { json: graph }));
+  await page.route('**/api/projects/p1/commits/aaaaaaa', r => r.fulfill(++details === 1 ? { status: 503, json: { detail: 'Detalle temporalmente no disponible' } } : { json: { ...graph.commits[0], files: [], files_truncated: false } }));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Grafo temporalmente no disponible');
+  await page.getByRole('button', { name: 'Reintentar grafo' }).click();
+  await page.getByRole('button', { name: /aaaaaaa/ }).click();
+  await expect(page.getByRole('alert')).toContainText('Detalle temporalmente no disponible');
+  await page.getByRole('button', { name: 'Reintentar detalle' }).click();
+  await expect(page.getByRole('region', { name: 'Detalle del commit' })).toContainText('Sin archivos modificados.');
+});

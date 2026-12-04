@@ -58,11 +58,56 @@ footer span { margin: 0 8px; }
 .login-panel { max-width: 480px; margin: 0 auto; }
 form { text-align: left; margin: 24px auto 0; max-width: 320px; display: grid; gap: 12px; }
 label { font-size: .875rem; font-weight: 600; }
-input { min-width: 0; width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--surface); color: inherit; }
+input, select { min-width: 0; width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--surface); color: inherit; font: inherit; }
 form button { background: var(--accent); color: var(--surface); border-color: var(--accent); }
 .error-message { color: #b73838; font-size: .875rem; }
 :root[data-theme='dark'] .error-message { color: #ffa5a5; }
+.add-project { max-width: none; margin: 0 0 28px; }
+.add-project > div { display: flex; gap: 12px; }
+.add-project button { flex-shrink: 0; }
+.project-workspace { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; min-width: 0; }
+.project-toolbar { display: flex; align-items: end; gap: 16px; flex-wrap: wrap; }
+.project-toolbar label { display: grid; gap: 8px; flex: 1 1 160px; min-width: 0; }
+.project-url, .sync-date { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.workspace-columns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.graph-panel, .detail-panel { min-width: 0; }
+.detail-panel { padding: 20px; border: 1px solid var(--border); border-radius: 12px; overflow-wrap: anywhere; font-size: .875rem; }
+.detail-panel h3 { font-size: 1.1rem; }
+.history { display: flex; max-width: 100%; overflow-x: auto; }
+.history svg { flex: 0 0 auto; }
+.graph-edge { fill: none; stroke: var(--lane-color, var(--accent)); stroke-width: 2; }
+.graph-node { fill: var(--surface); stroke: var(--lane-color, var(--accent)); stroke-width: 3; }
+.lane-0 { --lane-color: var(--accent); }
+.lane-1 { --lane-color: #9571d5; }
+.lane-2 { --lane-color: #c77628; }
+.lane-3 { --lane-color: #3383bd; }
+.lane-4 { --lane-color: #c55792; }
+.commit-list { list-style: none; margin: 0; padding: 0; min-width: 150px; flex: 1; }
+.commit-list > li { height: 100px; border-bottom: 1px solid var(--border); padding: 8px 0; }
+.commit-button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; text-align: left; padding: 7px; gap: 4px 8px; border-color: transparent; }
+.commit-button[aria-pressed='true'] { border-color: var(--accent); background: var(--subtle); }
+.commit-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commit-meta { grid-column: 1 / -1; color: var(--muted); font-size: .7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commit-button code { color: var(--accent); font-size: .75rem; }
+.refs { display: flex; gap: 5px; padding: 2px 7px; overflow: auto; white-space: nowrap; }
+.ref { font-size: .65rem; padding: 2px 6px; border-radius: 4px; }
+.branch { background: var(--subtle); color: var(--accent); border: 1px solid var(--accent); }
+.tag { border: 1px dashed currentColor; color: var(--muted); }
+.notice { color: var(--muted); font-size: .8rem; }
+.commit-message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.full-sha, .detail-panel code, .file-path { overflow-wrap: anywhere; }
+.file-list { list-style: none; padding: 0; }
+.file-list li { display: grid; gap: 5px; border-top: 1px solid var(--border); padding: 12px 0; }
+.file-path { font-family: ui-monospace, monospace; }
+.additions { color: var(--accent); }
+.deletions { color: #b73838; }
+:root[data-theme='dark'] .deletions { color: #ffa5a5; }
+select:focus-visible { outline: 3px solid #5caa94; outline-offset: 3px; }
+@media (max-width: 900px) { .workspace-columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
+  .add-project > div { flex-direction: column; }
+  .project-workspace { padding: 14px; }
+  .detail-panel { padding: 12px; }
   .site-header { padding: 18px 20px; gap: 16px; flex-wrap: wrap; }
   .personal-label { display: none; }
   main { width: calc(100% - 32px); padding-top: 40px; }
