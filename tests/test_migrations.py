@@ -21,5 +21,6 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         row = connection.execute(text("SELECT name, sync_status FROM projects")).one()
         assert tuple(row) == ("existing", "pending")
         assert "last_synced_at" in {c["name"] for c in inspect(connection).get_columns("projects")}
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
+        assert {"goals", "milestones"} <= set(inspect(connection).get_table_names())
     engine.dispose()

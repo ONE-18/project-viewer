@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, delete, text
+from sqlalchemy import create_engine, delete, event, text
 from sqlalchemy.orm import Session
 
 from app.models import LoginSession
@@ -57,6 +57,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"sqlite:///{settings.data_dir / 'project-viewer.sqlite3'}",
             connect_args={"check_same_thread": False},
         )
+
+        @event.listens_for(engine, "connect")
+        def sqlite_constraints(connection, _record):
+            cursor = connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
         config = Config(str(ROOT / "alembic.ini"))
         with engine.begin() as connection:
             connection.exec_driver_sql("PRAGMA journal_mode=WAL")
