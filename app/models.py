@@ -57,3 +57,22 @@ class Goal(Base):
     milestone_id: Mapped[int | None] = mapped_column(
         ForeignKey("milestones.id", ondelete="SET NULL")
     )
+
+
+class Note(Base):
+    __tablename__ = "notes"
+    __table_args__ = (CheckConstraint(
+        "(link_type IS NULL AND link_target IS NULL) OR "
+        "(link_type IN ('commit', 'branch', 'milestone') AND link_type IS NOT NULL "
+        "AND link_target IS NOT NULL)", name="ck_notes_link"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    content: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    link_type: Mapped[str | None] = mapped_column(String(20))
+    link_target: Mapped[str | None] = mapped_column(String(255))
