@@ -121,6 +121,23 @@ npm run build
 
 La suite básica usa el modo sin contraseña. No instala ni requiere Node en el contenedor final.
 
+Comprobación adicional dentro de la imagen (desde la raíz del proyecto):
+
+```sh
+docker compose run --rm --no-deps -e PYTHONPATH=/app -v "$PWD/tests:/checks:ro" app python /checks/container_smoke.py
+```
+
+`frontend/tests/auth-integration.spec.ts` permite comprobar el acceso real contra un segundo contenedor aislado: requiere `PLAYWRIGHT_AUTH_URL` y un hash de la contraseña pública de prueba `integration-test-only`. No usar esa contraseña para datos personales. Sin esa variable, únicamente esa prueba se omite; `auth.spec.ts` valida por separado el contrato de interfaz mediante respuestas interceptadas.
+
+### Validación de la entrega (equipo omarchy)
+
+- Imagen construida con Docker Compose y servicio healthy en localhost:8080.
+- Cinco pruebas de backend y Ruff correctos, sin advertencias de pytest.
+- Diez pruebas Playwright correctas: panel contra la API real, tema persistente, anchos de 320/375/768/1440 px, errores simulados y acceso/cierre de sesión contra otro contenedor con contraseña de prueba.
+- Smoke dentro de la imagen: UID 10001, volumen escribible, SQLite con migraciones y frontend/API servidos juntos.
+- Servicio reiniciado y API de proyectos comprobada de nuevo; contenedor de autenticación de prueba eliminado.
+- Funciones (b), (c) y (d) aún pendientes. No se ha conectado un remoto Git ni utilizado ningún token de GitHub.
+
 ## Estructura y decisiones
 
 - `app/`: configuración, API, modelos y seguridad.

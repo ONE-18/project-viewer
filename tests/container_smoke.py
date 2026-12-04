@@ -1,4 +1,4 @@
-"""Run inside the built image: python /checks/container_smoke.py."""
+"""Run inside the built image with PYTHONPATH=/app; see README."""
 import os
 from pathlib import Path
 import sqlite3
