@@ -2,15 +2,21 @@
 
 Panel personal self-hosted para visualizar proyectos cuyos repositorios permanecen en GitHub. No sustituye GitHub ni escribe en los repositorios remotos. Licencia MIT.
 
-## Estado: fase (c)
+## Estado: MVP completo (fases a–d)
 
 Implementado: un contenedor, API FastAPI, SQLite con migraciones Alembic automáticas, frontend React/TypeScript, tema claro/oscuro y acceso opcional con contraseña. Alta de repositorios GitHub, sincronización inicial/manual/periódica y grafo con ramas, merges, tags y detalle de commits. Objetivos por proyecto con lista/Kanban e hitos de versión con progreso calculado.
 
-Pendiente, por fases:
-
-- (d) Notas Markdown y enlaces.
+Incluye notas Markdown por proyecto con referencias opcionales a commits, ramas o hitos.
 
 No hay proyectos ni métricas ficticias. Los repositorios se añaden por URL HTTPS de github.com. GitHub Enterprise, SSH y URLs con credenciales, parámetros o fragmentos no se admiten.
+
+## Notas Markdown
+
+La pestaña Notas permite crear, editar, previsualizar y borrar notas locales, con título y fechas de creación/edición. El contenido se conserva como Markdown en SQLite. Las imágenes incrustadas no se cargan y el HTML arbitrario no se ejecuta; tampoco se permiten enlaces JavaScript. Los enlaces web normales requieren una acción explícita del usuario.
+
+Cada nota puede tener una referencia opcional a un commit (SHA completo de 40 caracteres), una rama existente o un hito del mismo proyecto. La referencia se comprueba al asociarla; si después desaparece de Git o se borra el hito, la nota y el texto de la referencia se conservan. Se puede editar el contenido sin volver a validar una referencia sin cambios, o quitar el enlace. No se escribe en GitHub. Las notas sin referencia funcionan aunque Git no esté disponible.
+
+Título obligatorio, hasta 200 caracteres; contenido hasta 100 000 caracteres. API: `GET/POST /api/projects/{id}/notes` y `PATCH/DELETE /api/projects/{id}/notes/{note_id}`. `PATCH` es parcial; enviar `link_type: null` elimina la referencia. Las rutas respetan la autenticación y aíslan cada proyecto.
 
 ## Objetivos e hitos
 
@@ -194,6 +200,23 @@ PLAYWRIGHT_BASE_URL=http://127.0.0.1:18080 PLAYWRIGHT_PLANNING_PROJECT_ID=1 PLAY
 ```
 
 Esta prueba crea y borra sus propios objetivos/hitos; rechaza el puerto habitual 8080. El proyecto debe tener el repositorio sincronizado para comprobar también tags existentes.
+
+### Validación de la fase (d), equipo omarchy
+
+- 113 pruebas de backend correctas, Ruff y compilación TypeScript/Vite correctos. Imagen construida con `npm ci` sin vulnerabilidades reportadas por npm en esa ejecución.
+- 34 pruebas de navegador correctas y cinco integraciones optativas omitidas en la suite ordinaria. Ejecutadas por separado y correctas: CRUD real de notas desde el navegador y lectura de Git real.
+- Referencias a commit, rama e hito verificadas contra API y repositorio reales en contenedor desechable. Nota conservada y editable tras borrar su hito. HTML/JavaScript e imágenes remotas cubiertos por pruebas de navegador.
+- Smoke del contenedor correcto. Instancia habitual healthy con esquema `0005`; proyectos, objetivos e hitos comparados íntegramente con la copia previa y conservados. Sin notas de prueba en datos del usuario; contenedor desechable eliminado.
+- Copia previa en `/data/pre-phase-d.sqlite3`, dentro del volumen. No sustituye una copia externa. Código sin remoto ni push. El MVP de las cuatro fases queda implementado; sigue pendiente la comprobación con un repositorio privado y token real del usuario.
+
+Para probar notas: abrir el proyecto, pestaña Notas, crear una nota con `# Título` y `**negrita**`, comprobar la vista previa, guardar, editar y recargar. Probar el enlace opcional a una rama existente, SHA completo o hito. El borrado requiere confirmación.
+
+Integración de escritura opcional, exclusivamente en instancia desechable:
+
+```sh
+cd frontend
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:18080 PLAYWRIGHT_NOTES_PROJECT_ID=1 PLAYWRIGHT_NOTES_WRITE=1 npm test -- --grep 'CRUD real de notas'
+```
 
 ## Estructura y decisiones
 
