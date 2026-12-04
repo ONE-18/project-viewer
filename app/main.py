@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.models import LoginSession
 from app.projects import project_router
+from app.planning import planning_router
 from app.sync import SyncManager
 from app.security import token_digest, verify_password
 
@@ -163,6 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     app.include_router(project_router(app, require_auth))
+    app.include_router(planning_router(app, require_auth))
 
     if settings.static_dir.is_dir():
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="frontend")

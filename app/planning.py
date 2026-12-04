@@ -1,0 +1,203 @@
+"""Authenticated project planning; metadata is independent of repository availability."""
+from datetime import date
+import re
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictInt
+from sqlalchemy import case, func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.git_service import BusyError, GitError
+from app.models import Goal, Milestone, Project
+
+
+def strict_date(value):
+    if value is None:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Usa una fecha YYYY-MM-DD")
+    return date.fromisoformat(value)
+
+
+def trim_label(value):
+    return value.strip() if isinstance(value, str) else value
+
+
+PlanningDate = Annotated[date | None, BeforeValidator(strict_date)]
+PlanningLabel = Annotated[str, BeforeValidator(trim_label), Field(min_length=1, max_length=200)]
+
+
+class GoalCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: PlanningLabel
+    description: str = Field(default="", max_length=20000)
+    status: Literal["pending", "in_progress", "done"] = "pending"
+    target_date: PlanningDate = None
+    milestone_id: StrictInt | None = None
+
+
+class GoalPatch(GoalCreate):
+    title: PlanningLabel = ""
+
+
+class MilestoneCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: PlanningLabel
+    description: str = Field(default="", max_length=20000)
+    target_date: PlanningDate = None
+    tag_name: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+class MilestonePatch(MilestoneCreate):
+    version: PlanningLabel = ""
+
+
+def serialize_goal(goal):
+    return {key: getattr(goal, key) for key in (
+        "id", "project_id", "title", "description", "status", "target_date", "milestone_id"
+    )}
+
+
+def serialize_milestone(db, milestone):
+    total, completed = db.execute(select(
+        func.count(Goal.id), func.sum(case((Goal.status == "done", 1), else_=0))
+    ).where(Goal.project_id == milestone.project_id, Goal.milestone_id == milestone.id)).one()
+    completed = completed or 0
+    return {**{key: getattr(milestone, key) for key in (
+        "id", "project_id", "version", "description", "target_date", "tag_name"
+    )}, "total_goals": total, "completed_goals": completed,
+        "progress": completed * 100 / total if total else 0}
+
+
+def planning_router(app, require_auth):
+    router = APIRouter(prefix="/api/projects/{project_id}", dependencies=[Depends(require_auth)])
+
+    def get_project(db, project_id):
+        project = db.get(Project, project_id)
+        if project is None:
+            raise HTTPException(404, "Proyecto no encontrado")
+        return project
+
+    def get_goal(db, project_id, goal_id):
+        get_project(db, project_id)
+        goal = db.scalar(select(Goal).where(Goal.id == goal_id, Goal.project_id == project_id))
+        if goal is None:
+            raise HTTPException(404, "Objetivo no encontrado")
+        return goal
+
+    def commit(db):
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "La versión ya existe en este proyecto") from None
+
+    def read_tags(db, project_id):
+        project = get_project(db, project_id)
+        if project.sync_status in {"pending", "syncing"}:
+            raise HTTPException(409, "Sincronización en curso")
+        if project.last_synced_at is None:
+            raise HTTPException(409, "Primero sincroniza el repositorio")
+        try:
+            return app.state.git_service.graph(project_id, limit=1)["tags"]
+        except BusyError:
+            raise HTTPException(409, "Repositorio ocupado; inténtalo en unos segundos") from None
+        except GitError:
+            raise HTTPException(404, "No se pudieron leer las etiquetas del repositorio") from None
+
+    def validate_tag(db, project_id, tag_name):
+        if tag_name is not None and not any(
+            tag["name"] == tag_name for tag in read_tags(db, project_id)
+        ):
+            raise HTTPException(422, "La etiqueta no existe en el repositorio")
+
+    @router.get("/tags")
+    def list_tags(project_id: int):
+        with Session(app.state.engine) as db:
+            return read_tags(db, project_id)
+
+    @router.get("/goals")
+    def list_goals(project_id: int):
+        with Session(app.state.engine) as db:
+            get_project(db, project_id)
+            return [serialize_goal(goal) for goal in db.scalars(
+                select(Goal).where(Goal.project_id == project_id).order_by(Goal.id))]
+
+    @router.post("/goals", status_code=201)
+    def create_goal(project_id: int, body: GoalCreate):
+        with Session(app.state.engine) as db:
+            get_project(db, project_id)
+            if body.milestone_id is not None:
+                get_milestone(db, project_id, body.milestone_id)
+            goal = Goal(project_id=project_id, **body.model_dump())
+            db.add(goal)
+            db.commit()
+            return serialize_goal(goal)
+
+    @router.patch("/goals/{goal_id}")
+    def update_goal(project_id: int, goal_id: int, body: GoalPatch):
+        with Session(app.state.engine) as db:
+            goal = get_goal(db, project_id, goal_id)
+            if body.milestone_id is not None:
+                get_milestone(db, project_id, body.milestone_id)
+            for key, value in body.model_dump(exclude_unset=True).items():
+                setattr(goal, key, value)
+            db.commit()
+            return serialize_goal(goal)
+
+    @router.delete("/goals/{goal_id}", status_code=204)
+    def delete_goal(project_id: int, goal_id: int):
+        with Session(app.state.engine) as db:
+            db.delete(get_goal(db, project_id, goal_id))
+            db.commit()
+        return Response(status_code=204)
+
+    def get_milestone(db, project_id, milestone_id):
+        get_project(db, project_id)
+        milestone = db.scalar(select(Milestone).where(
+            Milestone.id == milestone_id, Milestone.project_id == project_id))
+        if milestone is None:
+            raise HTTPException(404, "Hito no encontrado")
+        return milestone
+
+    @router.get("/milestones")
+    def list_milestones(project_id: int):
+        with Session(app.state.engine) as db:
+            get_project(db, project_id)
+            return [serialize_milestone(db, milestone) for milestone in db.scalars(
+                select(Milestone).where(Milestone.project_id == project_id).order_by(Milestone.id))]
+
+    @router.post("/milestones", status_code=201)
+    def create_milestone(project_id: int, body: MilestoneCreate):
+        with Session(app.state.engine) as db:
+            get_project(db, project_id)
+            validate_tag(db, project_id, body.tag_name)
+            milestone = Milestone(project_id=project_id, **body.model_dump())
+            db.add(milestone)
+            commit(db)
+            return serialize_milestone(db, milestone)
+
+    @router.patch("/milestones/{milestone_id}")
+    def update_milestone(project_id: int, milestone_id: int, body: MilestonePatch):
+        with Session(app.state.engine) as db:
+            milestone = get_milestone(db, project_id, milestone_id)
+            validate_tag(db, project_id, body.tag_name)
+            for key, value in body.model_dump(exclude_unset=True).items():
+                setattr(milestone, key, value)
+            commit(db)
+            return serialize_milestone(db, milestone)
+
+    @router.delete("/milestones/{milestone_id}", status_code=204)
+    def delete_milestone(project_id: int, milestone_id: int):
+        with Session(app.state.engine) as db:
+            milestone = get_milestone(db, project_id, milestone_id)
+            db.execute(update(Goal).where(Goal.project_id == project_id,
+                                          Goal.milestone_id == milestone_id)
+                       .values(milestone_id=None))
+            db.delete(milestone)
+            db.commit()
+        return Response(status_code=204)
+
+    return router
