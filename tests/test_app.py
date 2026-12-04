@@ -1,4 +1,4 @@
-import importlib
+import importlib.util
 
 
 def test_health_and_empty_persistent_database(tmp_path):

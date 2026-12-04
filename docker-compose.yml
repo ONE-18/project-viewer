@@ -1,0 +1,20 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8000"
+    environment:
+      DATA_DIR: /data
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - project_data:/data
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  project_data:

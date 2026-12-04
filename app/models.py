@@ -8,6 +8,13 @@ class Base(DeclarativeBase):
     pass
 
 
+class LoginSession(Base):
+    __tablename__ = "sessions"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[float]
+
+
 class Project(Base):
     __tablename__ = "projects"
 

@@ -1,16 +1,23 @@
 import os
+import re
+import secrets
+import time
+from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import create_engine, select, text
+from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.orm import Session
 
-from app.models import Project
+from app.models import LoginSession, Project
+from app.security import token_digest, verify_password
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,10 +26,21 @@ ROOT = Path(__file__).resolve().parent.parent
 class Settings:
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("DATA_DIR", "/data")))
     static_dir: Path = field(default_factory=lambda: ROOT / "frontend" / "dist")
+    password_hash: str = field(default_factory=lambda: os.getenv("APP_PASSWORD_HASH", ""))
+    cookie_secure: bool = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "false").lower() == "true")
+
+
+class LoginBody(BaseModel):
+    password: str = Field(max_length=1024)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    if settings.password_hash and not re.fullmatch(
+        r"scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}", settings.password_hash
+    ):
+        raise ValueError("APP_PASSWORD_HASH no es un hash scrypt válido")
+    login_attempts = deque(maxlen=10)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -43,6 +61,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Project Viewer", lifespan=lifespan)
 
+    @app.middleware("http")
+    async def same_origin(request: Request, call_next):
+        origin = request.headers.get("origin")
+        expected = f"{request.url.scheme}://{request.url.netloc}"
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and (
+            (origin and origin != expected)
+            or request.headers.get("sec-fetch-site") == "cross-site"
+        ):
+            return JSONResponse({"detail": "Origen no permitido"}, status_code=403)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def authenticated(request: Request) -> bool:
+        if not settings.password_hash:
+            return True
+        token = request.cookies.get("pv_session", "")
+        with Session(app.state.engine) as db:
+            row = db.get(LoginSession, token_digest(token))
+            return row is not None and row.expires_at > time.time()
+
+    def require_auth(request: Request):
+        if not authenticated(request):
+            raise HTTPException(401, "Inicia sesión para continuar")
+
     @app.get("/api/health")
     def health():
         with app.state.engine.connect() as connection:
@@ -50,10 +97,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/api/session")
-    def session():
-        return {"authenticated": True, "auth_required": False}
+    def session(request: Request):
+        return {"authenticated": authenticated(request), "auth_required": bool(settings.password_hash)}
 
-    @app.get("/api/projects")
+    @app.post("/api/login")
+    async def login(body: LoginBody, response: Response):
+        if settings.password_hash:
+            now = time.time()
+            if len(login_attempts) == 10 and now - login_attempts[0] < 60:
+                raise HTTPException(429, "Demasiados intentos; espera un minuto")
+            login_attempts.append(now)
+            if not verify_password(body.password, settings.password_hash):
+                raise HTTPException(401, "Contraseña incorrecta")
+            token = secrets.token_urlsafe(32)
+            with Session(app.state.engine) as db:
+                db.execute(delete(LoginSession).where(LoginSession.expires_at < now))
+                db.add(LoginSession(digest=token_digest(token), expires_at=now + 86400))
+                db.commit()
+            response.set_cookie("pv_session", token, max_age=86400, httponly=True,
+                                secure=settings.cookie_secure, samesite="strict")
+        return {"ok": True}
+
+    @app.post("/api/logout")
+    def logout(request: Request, response: Response):
+        with Session(app.state.engine) as db:
+            db.execute(delete(LoginSession).where(
+                LoginSession.digest == token_digest(request.cookies.get("pv_session", ""))))
+            db.commit()
+        response.delete_cookie("pv_session", secure=settings.cookie_secure,
+                               httponly=True, samesite="strict")
+        return {"ok": True}
+
+    @app.get("/api/projects", dependencies=[Depends(require_auth)])
     def projects():
         with Session(app.state.engine) as db:
             return [
