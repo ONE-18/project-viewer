@@ -1,0 +1,194 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const project = { id: 1, name: 'equipo/repo', repo_url: 'https://github.com/equipo/repo', default_branch: null, last_synced_at: null, sync_status: 'error', sync_error: 'Git no disponible' };
+const goal = { id: 10, project_id: 1, title: 'Preparar entrega', description: 'Trabajo real', status: 'pending', target_date: '2027-01-15', milestone_id: null };
+const milestone = { id: 20, project_id: 1, version: 'v1', description: 'Primera entrega', target_date: null, tag_name: null, total_goals: 1, completed_goals: 0, progress: 0 };
+async function setup(page: Page) {
+  await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
+  await page.route('**/api/projects', r => r.fulfill({ json: [project, { ...project, id: '2', name: 'otro/repo' }] }));
+  await page.route('**/api/projects/*/goals', r => r.fulfill({ json: [goal] }));
+  await page.route('**/api/projects/*/milestones', r => r.fulfill({ json: [milestone] }));
+  await page.route('**/api/projects/*/tags', r => r.fulfill({ json: [{ name: 'v1.0', sha: 'aaaaaaa' }] }));
+}
+
+test('CRUD de objetivos con campos explícitos, edición parcial, Kanban y DELETE 204', async ({ page }) => {
+  await setup(page);
+  let goals = [{ ...goal }];
+  await page.route('**/api/projects/1/goals', async r => {
+    if (r.request().method() === 'POST') {
+      expect(r.request().postDataJSON()).toEqual({ title: 'Nuevo objetivo', description: 'Detalle', status: 'in_progress', target_date: '2027-02-01', milestone_id: 20 });
+      goals.push({ ...r.request().postDataJSON(), id: 11, project_id: 1 });
+      return r.fulfill({ status: 201, json: goals[1] });
+    }
+    return r.fulfill({ json: goals });
+  });
+  await page.route('**/api/projects/1/goals/11', async r => {
+    if (r.request().method() === 'DELETE') { goals = goals.filter(g => g.id !== 11); return r.fulfill({ status: 204 }); }
+    const patch = r.request().postDataJSON();
+    expect(Object.keys(patch)).toHaveLength(1);
+    goals = goals.map(g => g.id === 11 ? { ...g, ...patch } : g);
+    return r.fulfill({ json: goals.find(g => g.id === 11) });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Objetivos' }).click();
+  await page.getByRole('button', { name: 'Nuevo objetivo', exact: true }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Nuevo objetivo');
+  await page.getByLabel('Descripción', { exact: true }).fill('Detalle');
+  await page.getByLabel('Estado', { exact: true }).selectOption('in_progress');
+  await page.getByLabel('Fecha objetivo', { exact: true }).fill('2027-02-01');
+  await page.getByLabel('Hito', { exact: true }).selectOption('20');
+  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Nuevo objetivo', exact: true }) });
+  await expect(card).toContainText('Detalle');
+  await card.getByRole('button', { name: 'Editar objetivo' }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Objetivo editado');
+  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
+  await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+  await page.getByLabel('Estado de Objetivo editado').selectOption('done');
+  await expect(page.getByRole('region', { name: 'Completados', exact: true })).toContainText('Objetivo editado');
+  page.once('dialog', d => d.dismiss());
+  await page.getByRole('article').filter({ hasText: 'Objetivo editado' }).getByRole('button', { name: 'Eliminar objetivo' }).click();
+  await expect(page.getByRole('heading', { name: 'Objetivo editado', exact: true })).toBeVisible();
+  page.once('dialog', d => d.accept());
+  await page.getByRole('article').filter({ hasText: 'Objetivo editado' }).getByRole('button', { name: 'Eliminar objetivo' }).click();
+  await expect(page.getByRole('heading', { name: 'Objetivo editado', exact: true })).toHaveCount(0);
+});
+
+test('CRUD de hitos, tag existente, progreso y desasociación al borrar', async ({ page }) => {
+  await setup(page);
+  let milestones = [{ ...milestone }];
+  let goals = [{ ...goal, milestone_id: 20 as number | null }];
+  await page.route('**/api/projects/1/goals', r => r.fulfill({ json: goals }));
+  await page.route('**/api/projects/1/milestones', r => {
+    if (r.request().method() === 'POST') {
+      expect(r.request().postDataJSON()).toEqual({ version: 'v2', description: 'Segunda entrega', target_date: '2027-03-01', tag_name: 'v1.0' });
+      milestones.push({ ...r.request().postDataJSON(), id: 21, project_id: 1, total_goals: 2, completed_goals: 1, progress: 50 });
+      return r.fulfill({ status: 201, json: milestones[1] });
+    }
+    return r.fulfill({ json: milestones });
+  });
+  await page.route('**/api/projects/1/milestones/*', r => {
+    const id = Number(r.request().url().split('/').pop());
+    if (r.request().method() === 'DELETE') {
+      milestones = milestones.filter(m => m.id !== id); goals = goals.map(g => ({ ...g, milestone_id: null }));
+      return r.fulfill({ status: 204 });
+    }
+    expect(r.request().postDataJSON()).toEqual({ version: 'v2.1' });
+    milestones = milestones.map(m => m.id === id ? { ...m, ...r.request().postDataJSON() } : m);
+    return r.fulfill({ json: milestones.find(m => m.id === id) });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Hitos', exact: true }).click();
+  await page.getByRole('button', { name: 'Nuevo hito' }).click();
+  await page.getByLabel('Versión', { exact: true }).fill('v2');
+  await page.getByLabel('Descripción', { exact: true }).fill('Segunda entrega');
+  await page.getByLabel('Fecha objetivo', { exact: true }).fill('2027-03-01');
+  await page.getByLabel('Tag existente', { exact: true }).selectOption('v1.0');
+  await page.getByRole('button', { name: 'Guardar hito' }).click();
+  let card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'v2', exact: true }) });
+  await expect(card.getByRole('progressbar')).toHaveAttribute('value', '50');
+  await expect(card).toContainText('1 de 2 objetivos completados');
+  await card.getByRole('button', { name: 'Editar hito' }).click();
+  await page.getByLabel('Versión', { exact: true }).fill('v2.1');
+  await page.getByRole('button', { name: 'Guardar hito' }).click();
+  card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'v2.1', exact: true }) });
+  page.once('dialog', d => d.dismiss());
+  await card.getByRole('button', { name: 'Eliminar hito' }).click();
+  await expect(card).toBeVisible();
+  page.once('dialog', d => d.accept());
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'v1', exact: true }) }).getByRole('button', { name: 'Eliminar hito' }).click();
+  await expect(page.getByRole('heading', { name: 'v1', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Objetivos' }).click();
+  await expect(page.getByRole('article').filter({ hasText: 'Preparar entrega' })).toContainText('Sin hito');
+});
+
+test('errores detail array conservan el formulario y permiten reintentar sin inventar datos', async ({ page }) => {
+  await setup(page);
+  let attempts = 0;
+  await page.route('**/api/projects/1/goals', r => {
+    if (r.request().method() === 'POST') return r.fulfill(++attempts === 1 ? { status: 422, json: { detail: [{ loc: ['body', 'title'], msg: 'Título rechazado por validación', type: 'value_error' }] } } : { status: 503, json: { detail: 'Servidor ocupado' } });
+    return r.fulfill({ json: [] });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Objetivos' }).click();
+  await page.getByRole('button', { name: 'Nuevo objetivo' }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Conservar texto');
+  await expect(page.getByLabel('Título', { exact: true })).toHaveAttribute('maxlength', '200');
+  await expect(page.getByLabel('Descripción', { exact: true })).toHaveAttribute('maxlength', '20000');
+  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
+  await expect(page.getByRole('alert')).toContainText('Título rechazado por validación');
+  await expect(page.getByLabel('Título', { exact: true })).toHaveValue('Conservar texto');
+  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
+  await expect(page.getByRole('alert')).toContainText('Servidor ocupado');
+  await expect(page.getByRole('heading', { name: 'Conservar texto' })).toHaveCount(0);
+});
+
+test('carga y error de planificación se recuperan; tags 409 no bloquean metadatos sin tag', async ({ page }) => {
+  await setup(page);
+  let reads = 0, saved = false;
+  await page.route('**/api/projects/1/goals', async r => {
+    await new Promise(resolve => setTimeout(resolve, 200));
+    return r.fulfill(++reads === 1 ? { status: 503, json: { detail: 'Planificación no disponible' } } : { json: [] });
+  });
+  await page.route('**/api/projects/1/tags', r => r.fulfill({ status: 409, json: { detail: 'Repositorio no sincronizado' } }));
+  await page.route('**/api/projects/1/milestones', r => {
+    if (r.request().method() === 'POST') {
+      expect(r.request().postDataJSON()).toEqual({ version: 'sin-git', description: '', target_date: null, tag_name: null }); saved = true;
+      return r.fulfill({ status: 201, json: { ...milestone, version: 'sin-git' } });
+    }
+    return r.fulfill({ json: saved ? [{ ...milestone, version: 'sin-git' }] : [] });
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Hitos', exact: true }).click();
+  await expect(page.getByText('Cargando planificación…')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Planificación no disponible');
+  await page.getByRole('button', { name: 'Reintentar planificación' }).click();
+  await expect(page.getByText('Todavía no hay hitos.')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Puedes guardar los metadatos');
+  await page.getByRole('button', { name: 'Nuevo hito' }).click();
+  await page.getByLabel('Versión', { exact: true }).fill('sin-git');
+  await expect(page.getByLabel('Versión', { exact: true })).toHaveAttribute('maxlength', '200');
+  await page.getByRole('button', { name: 'Guardar hito' }).click();
+  await expect(page.getByRole('heading', { name: 'sin-git', exact: true })).toBeVisible();
+  await page.route('**/api/projects/1/tags', r => r.fulfill({ json: [{ name: 'v-real', sha: 'bbbbbbb' }] }));
+  await page.getByRole('button', { name: 'Reintentar tags' }).click();
+  await page.getByRole('button', { name: 'Nuevo hito' }).click();
+  await expect(page.getByLabel('Tag existente', { exact: true }).getByRole('option', { name: 'v-real' })).toHaveCount(1);
+});
+
+for (const width of [320, 375, 768, 1440]) {
+  test(`planificación responsive a ${width}px, ambos temas y controles de teclado`, async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [{ ...goal, title: 'Objetivo'.repeat(25), description: 'Contenido'.repeat(300) }] }));
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto('/');
+    for (const theme of ['oscuro', 'claro']) {
+      await page.getByRole('button', { name: `Activar tema ${theme}` }).click();
+      await page.getByRole('tab', { name: 'Objetivos' }).click();
+      await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+      await expect(page.getByRole('article')).toHaveCount(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.getByRole('button', { name: 'Nuevo objetivo' }).click();
+      await page.getByLabel('Título', { exact: true }).fill('Teclado');
+      await page.getByLabel('Estado', { exact: true }).focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByLabel('Estado', { exact: true })).toHaveValue('in_progress');
+      await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await page.getByRole('tab', { name: 'Hitos', exact: true }).click();
+      await page.getByRole('button', { name: 'Nuevo hito' }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
+}
+
+test('planificación independiente de Git, carga y aislamiento entre proyectos numéricos y string', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/projects/2/goals', r => r.fulfill({ json: [] }));
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'Historial' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Objetivos' }).click();
+  await expect(page.getByRole('heading', { name: 'Preparar entrega' })).toBeVisible();
+  await page.getByLabel('Proyecto', { exact: true }).selectOption('2');
+  await expect(page.getByText('Todavía no hay objetivos.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Preparar entrega' })).toHaveCount(0);
+});

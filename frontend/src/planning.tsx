@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import { request } from './projects';
+
+type Id = string | number;
+type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null };
+type Milestone = { id: Id; project_id: Id; version: string; description: string; target_date: string | null; tag_name: string | null; total_goals: number; completed_goals: number; progress: number };
+type GoalFields = Omit<Goal, 'id' | 'project_id'>;
+type MilestoneFields = Pick<Milestone, 'version' | 'description' | 'target_date' | 'tag_name'>;
+const emptyMilestone: MilestoneFields = { version: '', description: '', target_date: null, tag_name: null };
+const statuses = { pending: 'Pendientes', in_progress: 'En curso', done: 'Completados' };
+const emptyGoal: GoalFields = { title: '', description: '', status: 'pending', target_date: null, milestone_id: null };
+const sameId = (a: Id | null, b: Id | null) => String(a) === String(b);
+const json = (method: string, body?: object): RequestInit => ({ method, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+
+export function Planning({ projectId, tab }: { projectId: Id; tab: 'goals' | 'milestones' }) {
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [milestones, setMilestones] = useState<Milestone[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [view, setView] = useState<'list' | 'kanban'>('list');
+  const [editingGoal, setEditingGoal] = useState<Goal | 'new' | null>(null);
+  const [goalFields, setGoalFields] = useState<GoalFields>(emptyGoal);
+  const [editingMilestone, setEditingMilestone] = useState<Milestone | 'new' | null>(null);
+  const [milestoneFields, setMilestoneFields] = useState<MilestoneFields>(emptyMilestone);
+  const [tags, setTags] = useState<{ name: string; sha: string }[]>([]);
+  const [tagsLoading, setTagsLoading] = useState(false);
+  const [tagsError, setTagsError] = useState('');
+  const [tagsRetry, setTagsRetry] = useState(0);
+  const base = `projects/${encodeURIComponent(projectId)}`;
+  async function refresh(signal?: AbortSignal) {
+    const [g, m] = await Promise.all([request<Goal[]>(`${base}/goals`, { signal }), request<Milestone[]>(`${base}/milestones`, { signal })]);
+    if (!signal?.aborted) { setGoals(g); setMilestones(m); }
+  }
+  useEffect(() => {
+    const abort = new AbortController();
+    setLoading(true); setError('');
+    void refresh(abort.signal).catch(e => { if (!abort.signal.aborted) setError(e.message); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
+    return () => abort.abort();
+  }, [projectId, retry]);
+  useEffect(() => { setEditingGoal(null); setEditingMilestone(null); setActionError(''); }, [tab]);
+  useEffect(() => {
+    if (tab !== 'milestones') return;
+    const abort = new AbortController();
+    setTagsLoading(true); setTagsError('');
+    void request<{ name: string; sha: string }[]>(`${base}/tags`, { signal: abort.signal }).then(next => { if (!abort.signal.aborted) setTags(next); }).catch(e => { if (!abort.signal.aborted) setTagsError(e.message); }).finally(() => { if (!abort.signal.aborted) setTagsLoading(false); });
+    return () => abort.abort();
+  }, [projectId, tab, tagsRetry]);
+  function editMilestone(milestone: Milestone | 'new') {
+    setEditingMilestone(milestone); setActionError('');
+    setMilestoneFields(milestone === 'new' ? { ...emptyMilestone } : { version: milestone.version, description: milestone.description, target_date: milestone.target_date, tag_name: milestone.tag_name });
+  }
+  function saveMilestone(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editingMilestone) return;
+    const fields = { ...milestoneFields, version: milestoneFields.version.trim() };
+    if (!fields.version) { setActionError('La versión es obligatoria.'); return; }
+    const body = editingMilestone === 'new' ? fields : Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== editingMilestone[key as keyof MilestoneFields]));
+    void mutate(editingMilestone === 'new' ? 'milestones' : `milestones/${encodeURIComponent(editingMilestone.id)}`, editingMilestone === 'new' ? 'POST' : 'PATCH', body, () => setEditingMilestone(null));
+  }
+  async function mutate(path: string, method: string, body?: object, onSuccess?: () => void) {
+    setBusy(true); setActionError('');
+    try { await request(`${base}/${path}`, json(method, body)); await refresh(); onSuccess?.(); }
+    catch (e) { setActionError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  function editGoal(goal: Goal | 'new') {
+    setEditingGoal(goal); setActionError(''); setGoalFields(goal === 'new' ? { ...emptyGoal } : { title: goal.title, description: goal.description, status: goal.status, target_date: goal.target_date, milestone_id: goal.milestone_id });
+  }
+  function saveGoal(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editingGoal) return;
+    const fields = { ...goalFields, title: goalFields.title.trim() };
+    if (!fields.title) { setActionError('El título es obligatorio.'); return; }
+    const body = editingGoal === 'new' ? fields : Object.fromEntries(Object.entries(fields).filter(([key, value]) => key === 'milestone_id' ? !sameId(value as Id | null, editingGoal.milestone_id) : value !== editingGoal[key as keyof GoalFields]));
+    void mutate(editingGoal === 'new' ? 'goals' : `goals/${encodeURIComponent(editingGoal.id)}`, editingGoal === 'new' ? 'POST' : 'PATCH', body, () => setEditingGoal(null));
+  }
+  function goalCard(goal: Goal) {
+    return <article className="planning-card" key={goal.id}><h4>{goal.title}</h4><p className="planning-description">{goal.description}</p>{goal.target_date && <p>Fecha objetivo: <time dateTime={goal.target_date}>{goal.target_date}</time></p>}<p>Hito: {milestones.find(m => sameId(m.id, goal.milestone_id))?.version || 'Sin hito'}</p><label>Estado de {goal.title}<select aria-label={`Estado de ${goal.title}`} disabled={busy} value={goal.status} onChange={e => void mutate(`goals/${encodeURIComponent(goal.id)}`, 'PATCH', { status: e.target.value })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="planning-actions"><button disabled={busy} onClick={() => editGoal(goal)}>Editar objetivo</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el objetivo «${goal.title}»?`)) void mutate(`goals/${encodeURIComponent(goal.id)}`, 'DELETE'); }}>Eliminar objetivo</button></div></article>;
+  }
+  if (loading) return <p role="status">Cargando planificación…</p>;
+  if (error) return <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar planificación</button></div>;
+  return <section className="planning" aria-label={tab === 'goals' ? 'Objetivos del proyecto' : 'Hitos del proyecto'} aria-busy={busy}>
+    {actionError && <p className="error-message" role="alert">{actionError} Puedes volver a intentarlo.</p>}
+    {busy && <p role="status">Guardando planificación…</p>}
+    {tab === 'goals' ? <><div className="planning-actions"><h3>Objetivos</h3><button disabled={busy} onClick={() => editGoal('new')}>Nuevo objetivo</button><div role="group" aria-label="Vista de objetivos"><button aria-pressed={view === 'list'} onClick={() => setView('list')}>Lista</button><button aria-pressed={view === 'kanban'} onClick={() => setView('kanban')}>Kanban</button></div></div>
+    {editingGoal && <form className="planning-form" aria-label="Formulario de objetivo" onSubmit={saveGoal}><label>Título<input autoFocus required maxLength={200} value={goalFields.title} onChange={e => setGoalFields({ ...goalFields, title: e.target.value })} /></label><label>Descripción<textarea maxLength={20000} value={goalFields.description} onChange={e => setGoalFields({ ...goalFields, description: e.target.value })} /></label><label>Estado<select aria-label="Estado" value={goalFields.status} onChange={e => setGoalFields({ ...goalFields, status: e.target.value as Goal['status'] })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Fecha objetivo<input type="date" value={goalFields.target_date || ''} onChange={e => setGoalFields({ ...goalFields, target_date: e.target.value || null })} /></label><label>Hito<select aria-label="Hito" value={goalFields.milestone_id ?? ''} onChange={e => setGoalFields({ ...goalFields, milestone_id: milestones.find(m => sameId(m.id, e.target.value))?.id ?? null })}><option value="">Sin hito</option>{milestones.map(m => <option key={m.id} value={m.id}>{m.version}</option>)}</select></label><div className="planning-actions"><button disabled={busy} type="submit">Guardar objetivo</button><button disabled={busy} type="button" onClick={() => setEditingGoal(null)}>Cancelar</button></div></form>}
+    {!goals.length ? <p>Todavía no hay objetivos.</p> : view === 'list' ? <div className="goal-list">{goals.map(goalCard)}</div> : <div className="kanban">{Object.entries(statuses).map(([status, label]) => <section className="kanban-column" key={status} aria-label={label}><h4>{label}</h4>{goals.filter(g => g.status === status).map(goalCard)}</section>)}</div>}</> : <>
+      <div className="planning-actions"><h3>Hitos</h3><button disabled={busy} onClick={() => editMilestone('new')}>Nuevo hito</button></div>
+      {tagsLoading && <p role="status">Cargando tags…</p>}
+      {tagsError && <div className="notice" role="alert"><p>Tags no disponibles: {tagsError}. Puedes guardar los metadatos sin asociar un tag.</p><button onClick={() => setTagsRetry(r => r + 1)}>Reintentar tags</button></div>}
+      {editingMilestone && <form className="planning-form" aria-label="Formulario de hito" onSubmit={saveMilestone}>
+        <label>Versión<input autoFocus required maxLength={200} value={milestoneFields.version} onChange={e => setMilestoneFields({ ...milestoneFields, version: e.target.value })} /></label>
+        <label htmlFor="milestone-description">Descripción</label><textarea id="milestone-description" maxLength={20000} value={milestoneFields.description} onChange={e => setMilestoneFields({ ...milestoneFields, description: e.target.value })} />
+        <label>Fecha objetivo<input type="date" value={milestoneFields.target_date || ''} onChange={e => setMilestoneFields({ ...milestoneFields, target_date: e.target.value || null })} /></label>
+        <label>Tag existente<select aria-label="Tag existente" value={milestoneFields.tag_name || ''} onChange={e => setMilestoneFields({ ...milestoneFields, tag_name: e.target.value || null })}><option value="">Sin tag</option>{milestoneFields.tag_name && !tags.some(t => t.name === milestoneFields.tag_name) && <option value={milestoneFields.tag_name}>{milestoneFields.tag_name} (actual)</option>}{tags.map(tag => <option key={tag.name} value={tag.name}>{tag.name}</option>)}</select></label>
+        <div className="planning-actions"><button disabled={busy} type="submit">Guardar hito</button><button disabled={busy} type="button" onClick={() => setEditingMilestone(null)}>Cancelar</button></div>
+      </form>}
+      {!milestones.length ? <p>Todavía no hay hitos.</p> : <div className="goal-list">{milestones.map(m => <article className="planning-card" key={m.id}><h4>{m.version}</h4><p className="planning-description">{m.description}</p>{m.target_date && <p>Fecha objetivo: <time dateTime={m.target_date}>{m.target_date}</time></p>}<p>Tag: {m.tag_name || 'Sin tag'}</p><progress aria-label={`Progreso de ${m.version}`} max={100} value={m.progress} /><p>{m.completed_goals} de {m.total_goals} objetivos completados · {m.progress}%</p><div className="planning-actions"><button disabled={busy} onClick={() => editMilestone(m)}>Editar hito</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el hito «${m.version}»? Sus objetivos se conservarán sin hito.`)) void mutate(`milestones/${encodeURIComponent(m.id)}`, 'DELETE'); }}>Eliminar hito</button></div></article>)}</div>}
+    </>}
+  </section>;
+}

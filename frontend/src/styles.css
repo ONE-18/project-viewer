@@ -1,4 +1,29 @@
 
+/* Planificación: mismos tokens en claro/oscuro y sin dependencia del grafo Git. */
+[role='tablist'] { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+[role='tab'][aria-selected='true'], .planning button[aria-pressed='true'] { background: var(--subtle); color: var(--accent); border-color: var(--accent); }
+.planning, .planning-card, .kanban-column { min-width: 0; overflow-wrap: anywhere; }
+.planning-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.planning-actions h3 { margin-right: auto; }
+.planning-actions [role='group'] { display: flex; gap: 6px; flex-wrap: wrap; }
+.goal-list { display: grid; gap: 16px; }
+.planning-card { border: 1px solid var(--border); border-radius: 12px; padding: 18px; background: var(--surface); }
+.planning-card h4 { font-size: 1rem; margin: 0 0 12px; }
+.planning-card p { font-size: .875rem; }
+.planning-description { white-space: pre-wrap; color: var(--muted); }
+.planning-card label { display: grid; gap: 8px; }
+.planning-card progress { display: block; width: 100%; accent-color: var(--accent); }
+.planning-form { max-width: none; border: 1px solid var(--border); background: var(--subtle); padding: 20px; border-radius: 12px; margin: 16px 0 24px; }
+.planning-form label { display: grid; min-width: 0; gap: 8px; }
+.planning-form textarea { min-width: 0; width: 100%; min-height: 100px; resize: vertical; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font: inherit; color: inherit; background: var(--surface); }
+.planning-form textarea:focus-visible { outline: 3px solid #5caa94; outline-offset: 3px; }
+.kanban { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.kanban-column { padding: 10px; background: var(--subtle); border-radius: 12px; }
+.kanban-column > h4 { margin: 4px 0 14px; }
+.kanban-column .planning-card { margin-bottom: 12px; padding: 12px; }
+@media (max-width: 900px) { .kanban { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .planning-form, .planning-card { padding: 12px; } .planning-actions button { min-height: 44px; } }
+
 :root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   color: #192b37;
