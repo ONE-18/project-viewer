@@ -2,17 +2,16 @@
 
 Panel personal self-hosted para visualizar proyectos cuyos repositorios permanecen en GitHub. No sustituye GitHub ni escribe en los repositorios remotos. Licencia MIT.
 
-## Estado: fase (a)
+## Estado: fase (b)
 
-Implementado: un contenedor, API FastAPI, SQLite con migraciones Alembic automáticas, frontend React/TypeScript, panel vacío real, tema claro/oscuro y acceso opcional con contraseña.
+Implementado: un contenedor, API FastAPI, SQLite con migraciones Alembic automáticas, frontend React/TypeScript, tema claro/oscuro y acceso opcional con contraseña. Alta de repositorios GitHub, sincronización inicial/manual/periódica y grafo con ramas, merges, tags y detalle de commits.
 
 Pendiente, por fases:
 
-- (b) Alta de repositorios GitHub, clonación bare, sincronización y grafo con ramas/tags/detalle.
 - (c) Objetivos, lista/Kanban e hitos de versión.
 - (d) Notas Markdown y enlaces.
 
-Todavía no se pueden añadir repositorios. No hay proyectos ni métricas ficticias. `GITHUB_TOKEN` queda preparado para la fase (b), pero aún no se utiliza.
+No hay proyectos ni métricas ficticias. Los repositorios se añaden por URL HTTPS de github.com. GitHub Enterprise, SSH y URLs con credenciales, parámetros o fragmentos no se admiten.
 
 ## Ejecutar
 
@@ -50,9 +49,18 @@ Editar localmente `.env` y volver a ejecutar `docker compose up -d`:
 | APP_PORT | 8080 | Puerto de publicación en localhost |
 | APP_PASSWORD_HASH | vacío | Sin autenticación si está vacío; hash scrypt si se activa |
 | COOKIE_SECURE | false | Usar true únicamente con HTTPS |
-| GITHUB_TOKEN | vacío | Reservado para repos privados desde la fase (b) |
+| GITHUB_TOKEN | vacío | Token de solo lectura para repositorios privados |
+| SYNC_INTERVAL_SECONDS | 900 | Intervalo de sincronización; mínimo 10 segundos |
 
-El directorio interno de datos es `/data`. SQLite reside en `/data/project-viewer.sqlite3`; `/data/repos` almacenará los clones. Ambos están en el volumen nombrado `project_data` (Compose añade el prefijo de proyecto).
+El directorio interno de datos es `/data`. SQLite reside en `/data/project-viewer.sqlite3`; `/data/repos` almacena los repositorios bare, sin directorio de trabajo. Ambos están en el volumen nombrado `project_data` (Compose añade el prefijo de proyecto). El historial completo se descarga: vigilar el espacio disponible para repositorios grandes.
+
+### Repositorios públicos y privados
+
+Pega una URL como `https://github.com/octocat/Hello-World` en el formulario de proyectos. El alta devuelve inmediatamente el proyecto y encola la descarga. La interfaz consulta su estado y permite sincronizar manualmente. También se sincroniza al arrancar y cada `SYNC_INTERVAL_SECONDS`.
+
+Para repos privados, configura localmente `GITHUB_TOKEN` en `.env` y recrea con `docker compose up -d`. Preferir un fine-grained personal access token restringido a los repositorios elegidos, permiso Contents de lectura, sin escritura; una organización puede exigir autorización adicional. Hay un token global para este único usuario, no se solicita ni guarda en la interfaz o SQLite. Git recibe el token mediante un mecanismo askpass, no mediante la URL ni argumentos de proceso. No se ejecutan hooks del repositorio, ni checkout, submódulos o Git LFS. No se escribe nada en GitHub.
+
+Las sincronizaciones usan una cola acotada y un trabajador para no lanzar múltiples descargas simultáneas; solicitudes repetidas del mismo proyecto se agrupan. Un fallo conserva el último historial descargado y muestra un error genérico sin salida Git ni credenciales. Se puede volver a intentar. Un cambio de URL por renombrado con redirección puede requerir usar la URL GitHub actual.
 
 ### Contraseña opcional
 
@@ -84,10 +92,12 @@ En HTTP, contraseña y contenido viajan sin cifrar. No publicar sin autenticaci�
 
 En el navegador:
 
-1. Comprobar que aparece el panel y explica que aún no hay proyectos.
+1. Añadir un repositorio público pequeño y esperar a que termine la sincronización.
 2. Cambiar de tema, recargar y comprobar que se conserva.
 3. Reducir a tamaño móvil; no debe haber desplazamiento horizontal.
 4. Opcionalmente activar contraseña, probar una incorrecta, entrar y cerrar sesión.
+5. Seleccionar una rama y un commit; comprobar autor, fecha, mensaje y archivos cambiados.
+6. Comprobar tags y merges en un repositorio que los contenga; pulsar sincronizar y verificar que vuelve al estado listo.
 
 API:
 
@@ -97,7 +107,9 @@ curl --fail http://127.0.0.1:8080/api/session
 curl --fail http://127.0.0.1:8080/api/projects
 ```
 
-Sin contraseña, los proyectos devuelven `[]`; con contraseña, ese recurso devuelve 401 sin sesión. `/api/health` es público y comprueba acceso a SQLite; `/docs` documenta la API.
+Sin proyectos añadidos, la lista devuelve `[]`; con contraseña, ese recurso devuelve 401 sin sesión. `/api/health` es público y comprueba acceso a SQLite; `/docs` documenta la API.
+
+Rutas principales: `POST /api/projects` con JSON `{"url":"https://github.com/owner/repo"}`, `GET /api/projects/{id}`, `POST /api/projects/{id}/sync`, `GET /api/projects/{id}/graph?limit=100&branch=main` y `GET /api/projects/{id}/commits/{sha}`. Omitir `branch` muestra todas las ramas. El grafo admite hasta 500 commits por petición y comunica si está truncado; el detalle limita la lista de archivos y señala el truncamiento. Las cifras de archivos binarios se presentan sin recuento de líneas. No hay diff de contenido en este MVP.
 
 ### Tests de backend
 
@@ -121,6 +133,8 @@ npm run build
 
 La suite básica usa el modo sin contraseña. No instala ni requiere Node en el contenedor final.
 
+Las pruebas de estado vacío requieren una instancia sin proyectos. Para una instancia ya poblada, ejecutar pruebas interceptadas con `PLAYWRIGHT_MOCK_API=1`, o utilizar un contenedor desechable. `PLAYWRIGHT_REAL_PROJECT_ID` activa una prueba de lectura sobre un proyecto ya sincronizado. `PLAYWRIGHT_LIVE_CREATE=1` activa `repository-live.spec.ts`, que CREA un proyecto público y sincroniza contra GitHub: usar exclusivamente con una instancia de pruebas desechable.
+
 Comprobación adicional dentro de la imagen (desde la raíz del proyecto):
 
 ```sh
@@ -129,7 +143,7 @@ docker compose run --rm --no-deps -e PYTHONPATH=/app -v "$PWD/tests:/checks:ro" 
 
 `frontend/tests/auth-integration.spec.ts` permite comprobar el acceso real contra un segundo contenedor aislado: requiere `PLAYWRIGHT_AUTH_URL` y un hash de la contraseña pública de prueba `integration-test-only`. No usar esa contraseña para datos personales. Sin esa variable, únicamente esa prueba se omite; `auth.spec.ts` valida por separado el contrato de interfaz mediante respuestas interceptadas.
 
-### Validación de la entrega (equipo omarchy)
+### Validación histórica de la fase (a), equipo omarchy
 
 - Imagen construida con Docker Compose y servicio healthy en localhost:8080.
 - Cinco pruebas de backend y Ruff correctos, sin advertencias de pytest.
@@ -137,6 +151,15 @@ docker compose run --rm --no-deps -e PYTHONPATH=/app -v "$PWD/tests:/checks:ro" 
 - Smoke dentro de la imagen: UID 10001, volumen escribible, SQLite con migraciones y frontend/API servidos juntos.
 - Servicio reiniciado y API de proyectos comprobada de nuevo; contenedor de autenticación de prueba eliminado.
 - Funciones (b), (c) y (d) aún pendientes. No se ha conectado un remoto Git ni utilizado ningún token de GitHub.
+
+### Validación de la fase (b), equipo omarchy
+
+- 47 pruebas de backend correctas, incluidas Git real local con merges/tags, poda de refs, límites y bloqueo, autenticación de las nuevas rutas, temporizador de sincronización y migración desde la fase (a). Ruff y compilación TypeScript/Vite correctos.
+- 21 pruebas de navegador correctas contra el contenedor; tres integraciones optativas se omiten en la ejecución ordinaria. Las tres también se ejecutaron por separado y pasaron en contenedores aislados: autenticación real, lectura de un proyecto real y alta/sincronización GitHub desde la interfaz.
+- Descarga pública real de `octocat/Hello-World`: cinco commits, tres ramas y un merge; grafo y detalle comprobados en navegador. Alta real de `pallets/markupsafe`, tags y sincronización manual comprobados desde la interfaz.
+- Imagen construida y smoke de UID 10001/SQLite/estáticos/volumen correcto. Servicio habitual actualizado y healthy en localhost:8080; conserva el volumen y está vacío, sin repositorios de prueba.
+- Eliminados los contenedores desechables de prueba. No se ha probado un repositorio privado con token real: el mecanismo de credenciales se valida en pruebas aisladas, sin utilizar secretos del usuario.
+- Pendientes (c) y (d). El repositorio de código sigue sin remoto ni push.
 
 ## Estructura y decisiones
 
@@ -147,7 +170,7 @@ docker compose run --rm --no-deps -e PYTHONPATH=/app -v "$PWD/tests:/checks:ro" 
 - `requirements.lock` y `frontend/package-lock.json`: dependencias fijadas.
 - `Dockerfile`: compilación multietapa; Node solo para construir, Python y Git en ejecución.
 
-Un único proceso Uvicorn sirve API y estáticos. No hay Redis, PostgreSQL ni workers externos. Los datos de Git se leerán de clones bare sin duplicar el historial en SQLite. Los procesos de sincronización llegarán en la fase (b).
+Un único proceso Uvicorn sirve API y estáticos. No hay Redis, PostgreSQL ni workers externos. Los datos de Git se leen de repositorios bare sin duplicar el historial en SQLite. Un trabajador interno ejecuta Git con tiempo de espera y bloqueo por repositorio. Mantener un único proceso Uvicorn: esta cola y los bloqueos son internos al proceso, no distribuidos.
 
 Las imágenes base tienen etiquetas de versión, no digest inmutable; sus parches del sistema pueden cambiar al reconstruir. Revisar y actualizar dependencias periódicamente.
 
