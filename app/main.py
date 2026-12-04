@@ -18,6 +18,7 @@ from sqlalchemy import create_engine, delete, event, text
 from sqlalchemy.orm import Session
 
 from app.models import LoginSession
+from app.github import github_router
 from app.notes import notes_router
 from app.projects import project_router
 from app.planning import planning_router
@@ -165,6 +166,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     app.include_router(project_router(app, require_auth))
+    app.include_router(github_router(app, require_auth, settings.github_token))
     app.include_router(planning_router(app, require_auth))
     app.include_router(notes_router(app, require_auth))
 
