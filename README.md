@@ -75,6 +75,29 @@ El directorio interno de datos es `/data`. SQLite reside en `/data/project-viewe
 
 ### Repositorios públicos y privados
 
+#### Explorar todos los repositorios de una cuenta
+
+El botón «Explorar mi GitHub» utiliza el token global configurado en el servidor para listar los repositorios de su cuenta. Por defecto muestra los privados propios; permite mostrar también públicos o ampliar a repositorios accesibles como colaborador y por organización. Los resultados se recorren con páginas de 50 repositorios; el filtro de nombre actúa sobre la página actual. No se presenta un total inventado ni se descarga nada al abrir la lista. Pulsa «Añadir» en los repositorios que quieras gestionar: solo esos se clonan y sincronizan; los ya añadidos se identifican.
+
+Configuración recomendada para TODOS los privados propios:
+
+1. En GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+2. Resource owner: tu cuenta. Repository access: All repositories. Añadir permiso de repositorio Contents: Read-only; Metadata de lectura se incluye como requisito. Configurar una caducidad adecuada.
+3. Guardar el valor únicamente en el `.env` local de esta aplicación, variable `GITHUB_TOKEN`, con permisos 600. No pegarlo en el chat, URLs ni formularios de la app.
+4. Ejecutar `docker compose up -d --force-recreate app` para cargar el token y abrir «Explorar mi GitHub».
+
+Un fine-grained token se limita a un único propietario (usuario u organización). «Todos los accesibles» significa todos los autorizados por ese token, no eludir esa restricción. Los repositorios de organizaciones pueden requerir aprobación o SSO; los escenarios de colaboración pueden tener limitaciones de tipo de token. No es necesario conceder escritura para repositorios propios. La aplicación no crea/modifica repositorios remotos.
+
+El token se usa solo desde el backend, mediante Authorization para la API GitHub y askpass para Git. No se envía al navegador, no se guarda en SQLite y no se incluyen errores de GitHub en bruto. Las consultas tienen límite de tamaño/tiempo, no siguen redirecciones y no se permiten consultas simultáneas ilimitadas. El listado no confirma acceso Contents: el permiso de lectura del historial se comprueba al sincronizar el repositorio elegido.
+
+Sin token, el explorador explica cómo configurarlo; el alta manual de repositorios públicos sigue disponible. Un listado vacío puede significar que no hay repositorios en ese filtro o que el token no tiene autorización suficiente. GitHub no permite descubrir privados de una cuenta ajena sin acceso.
+
+API autenticada: `GET /api/github/repos?page=1&private_only=true&affiliation=owner`. `has_more` indica otra página, no un total. Alcance ampliado: `affiliation=owner,collaborator,organization_member`.
+
+Referencias oficiales: https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user y https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens .
+
+Validación del explorador: 122 pruebas de backend y 39 de navegador correctas (cinco integraciones optativas omitidas). API GitHub simulada en tests para paginación, permisos, errores sin fuga del token e importación selectiva; compilación Docker/TypeScript y Ruff correctos. Instancia habitual actualizada y healthy sin migración de esquema, recuentos de datos conservados. No se ha leído ni usado un token real del usuario: queda pendiente validar el listado privado real tras configurarlo localmente.
+
 Pega una URL como `https://github.com/octocat/Hello-World` en el formulario de proyectos. El alta devuelve inmediatamente el proyecto y encola la descarga. La interfaz consulta su estado y permite sincronizar manualmente. También se sincroniza al arrancar y cada `SYNC_INTERVAL_SECONDS`.
 
 Para repos privados, configura localmente `GITHUB_TOKEN` en `.env` y recrea con `docker compose up -d`. Preferir un fine-grained personal access token restringido a los repositorios elegidos, permiso Contents de lectura, sin escritura; una organización puede exigir autorización adicional. Hay un token global para este único usuario, no se solicita ni guarda en la interfaz o SQLite. Git recibe el token mediante un mecanismo askpass, no mediante la URL ni argumentos de proceso. No se ejecutan hooks del repositorio, ni checkout, submódulos o Git LFS. No se escribe nada en GitHub.
