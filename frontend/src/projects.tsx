@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Planning } from './planning';
 import { Notes } from './notes';
+import { GitHubBrowser } from './github-browser';
 
 export type Project = { id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
 type Commit = { sha: string; parents: string[]; author: string; email: string; date: string; message: string; refs: string[] };
@@ -94,6 +95,9 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
   function update(next: Project) {
     setProjects(previous => previous.some(p => p.id === next.id) ? previous.map(p => p.id === next.id ? next : p) : [...previous, next]);
   }
+  function added(next: Project) {
+    update(next); setId(next.id); setBranch(''); setBranches([]); setGraph(null); setSha(''); setDetail(null); setActionError('');
+  }
   useEffect(() => {
     const pending = projects.filter(p => p.sync_status === 'pending' || p.sync_status === 'syncing');
     if (!pending.length) return;
@@ -114,7 +118,7 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
     setBusy(true);
     try {
       const next = await request<Project>('projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
-      update(next); setId(next.id); setBranch(''); setBranches([]); setGraph(null); setSha(''); setUrl('');
+      added(next); setUrl('');
     } catch (e) { setActionError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -146,6 +150,7 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
   const active = project?.sync_status === 'pending' || project?.sync_status === 'syncing';
   return <>
     <form className="add-project" onSubmit={event => void add(event)}><label htmlFor="repo-url">URL de GitHub</label><div><input id="repo-url" type="url" required placeholder="https://github.com/propietario/repositorio" value={url} onChange={event => setUrl(event.target.value)} disabled={busy} /><button type="submit" disabled={busy}>Añadir proyecto</button></div></form>
+    <GitHubBrowser projects={projects} onAdded={added} />
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
     {!project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
     <div className="project-toolbar"><label>Proyecto<select aria-label="Proyecto" value={project.id} onChange={event => { setId(event.target.value); setBranch(''); setBranches([]); setGraph(null); setSha(''); setRetry(r => r + 1); }}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{branches.map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>

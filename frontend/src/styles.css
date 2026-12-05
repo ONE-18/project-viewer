@@ -1,4 +1,23 @@
 
+.github-discovery { margin: 0 0 28px; }
+.github-browser { margin-top: 16px; padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+.github-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
+.github-filters > label { display: grid; gap: 8px; flex: 1 1 200px; min-width: 0; }
+.github-filters > .github-private { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; min-height: 44px; }
+.github-private input { width: auto; accent-color: var(--accent); }
+.github-repositories { list-style: none; padding: 0; margin: 0; }
+.github-repositories > li { display: flex; align-items: center; gap: 16px; justify-content: space-between; border-top: 1px solid var(--border); padding: 16px 0; }
+.github-repositories > li > div { min-width: 0; }
+.github-repositories h4, .github-repositories p { margin: 0 0 8px; }
+.github-repositories > li > button { flex-shrink: 0; }
+.github-pagination { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; font-size: .875rem; }
+.github-browser button:disabled { cursor: default; }
+@media (max-width: 600px) {
+  .github-browser { padding: 14px; }
+  .github-repositories > li { flex-direction: column; align-items: stretch; gap: 8px; }
+  .github-browser button { min-height: 44px; }
+}
+
 /* Planificación: mismos tokens en claro/oscuro y sin dependencia del grafo Git. */
 [role='tablist'] { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
 [role='tab'][aria-selected='true'], .planning button[aria-pressed='true'] { background: var(--subtle); color: var(--accent); border-color: var(--accent); }
