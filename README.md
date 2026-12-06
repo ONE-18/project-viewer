@@ -50,6 +50,8 @@ La pantalla inicial es el catálogo de proyectos, con lista compacta y cuadrícu
 
 En el catálogo, «Sincronizar todos» pone en cola todos los proyectos, también los ocultos por los filtros. Muestra el número de proyectos pendientes o en curso y actualiza estados y fechas sin recargar ni perder la búsqueda. El botón permanece deshabilitado mientras hay trabajos pendientes; cada error de repositorio se muestra en su estado y puede reintentarse al terminar el lote. API autenticada: `POST /api/projects/sync` devuelve HTTP 202 y la lista actual de proyectos; la cola persistida admite más de 32 proyectos, con un único trabajador Git.
 
+La barra de sincronización del catálogo muestra proyectos finalizados/total y porcentaje global, independientemente de los filtros, junto con correctos, errores y el repositorio en curso. Se actualiza con el sondeo existente y permanece al terminar. Un error cuenta como trabajo finalizado, no como sincronización correcta: el 100% puede indicar «Finalizada con errores». Es progreso por proyectos, no por bytes u objetos Git; al recargar se reconstruye desde los estados persistidos.
+
 Requisitos: Docker Engine y Docker Compose v2 o posterior.
 
 ```sh

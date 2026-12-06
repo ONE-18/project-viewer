@@ -23,7 +23,7 @@ test('abre en catálogo con lista por defecto, nombres ordenados y sin selector 
   await expect(items(page).first()).toHaveAttribute('type', 'button');
   await expect(items(page)).toHaveCount(3);
   expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(['Abrir proyecto alfa', 'Abrir proyecto beta', 'Abrir proyecto gamma']);
-  await expect(catalog(page).getByRole('status')).toContainText('3 de 3');
+  await expect(catalog(page).getByRole('status', { name: 'Resultados del catálogo' })).toContainText('3 de 3');
   await expect(page.getByRole('combobox', { name: 'Proyecto', exact: true })).toHaveCount(0);
   expect(graphRequests).toBe(0);
 });
@@ -38,7 +38,7 @@ test('filtra cuentas sin distinguir mayúsculas, estado y búsqueda, con vacío 
   await expect(items(page).first()).toHaveAttribute('aria-label', 'Abrir proyecto beta');
   await page.getByLabel('Buscar proyectos').fill('NO EXISTE');
   await expect(page.getByText('No hay coincidencias', { exact: true })).toBeVisible();
-  await expect(catalog(page).getByRole('status')).toContainText('0 de 3');
+  await expect(catalog(page).getByRole('status', { name: 'Resultados del catálogo' })).toContainText('0 de 3');
   await page.getByRole('button', { name: 'Limpiar filtros' }).click();
   await expect(items(page)).toHaveCount(3);
   await page.getByLabel('Buscar proyectos').fill('BETA');
