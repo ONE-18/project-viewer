@@ -78,6 +78,14 @@ docker compose down
 
 `down` conserva el volumen. NO usar `down -v` salvo que se quiera borrar toda la información.
 
+## Imagen automática con GitHub Actions
+
+`.github/workflows/docker-image.yml` ejecuta las pruebas Python y Ruff y, si pasan, construye y publica la imagen en GitHub Container Registry en cada push a `master` (no a `main`). No requiere secretos personalizados: usa el `GITHUB_TOKEN` automático con permiso `packages: write`. Las políticas del repositorio u organización deben permitir publicar paquetes.
+
+Para este repositorio se generan `ghcr.io/one-18/project-viewer:master` y `ghcr.io/one-18/project-viewer:sha-<SHA completo del commit>`. La etiqueta `master` cambia; para fijar una revisión usa la etiqueta SHA o el digest. La imagen se construye para `linux/amd64`. La visibilidad y el acceso de lectura del paquete se gestionan en GitHub Packages; no se cambian desde el workflow.
+
+Publicar una imagen no actualiza el contenedor que ya está funcionando. El workflow solo se ejecutará cuando esté incluido en un push a `master`; añadirlo o hacer un commit local no publica nada.
+
 ## Configuración
 
 No hace falta `.env` para arrancar. Para personalizar:
