@@ -82,7 +82,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   const [projects, setProjects] = useState(initialProjects);
   const [id, setId] = useState<string | number>('');
   const project = projects.find(p => String(p.id) === String(id));
-  const [branch, setBranch] = useState('');
+  const [branch, setBranch] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -113,10 +113,10 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     setProjects(previous => previous.some(p => p.id === next.id) ? previous.map(p => p.id === next.id ? next : p) : [...previous, next]);
   }
   function added(next: Project) {
-    update(next); setId(next.id); setBranch(''); setBranches([]); setGraph(null); setSha(''); setDetail(null); setActionError('');
+    update(next); setId(next.id); setBranch([]); setBranches([]); setGraph(null); setSha(''); setDetail(null); setActionError('');
   }
   function openProject(next: Project) {
-    setId(next.id); setBranch(''); setBranches([]); setGraph(null); setSha('');
+    setId(next.id); setBranch([]); setBranches([]); setGraph(null); setSha('');
     setDetail(null); setNoteContext(null); setTab('history'); setRetry(r => r + 1);
   }
   useEffect(() => {
@@ -178,7 +178,9 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     if (!project || project.sync_status !== 'ready') return;
     const abort = new AbortController();
     setGraph(null); setError(''); setSha(''); setDetail(null);
-    void request<Graph>(`projects/${segment(project.id)}/graph?${new URLSearchParams({ ...(branch ? { branch } : {}), limit: '100' })}`, { signal: abort.signal }).then(next => { setGraph(next); setBranches(next.branches); }).catch(e => {
+    const graphParams = new URLSearchParams({ limit: '100' });
+    branch.forEach(name => graphParams.append('branch', name));
+    void request<Graph>(`projects/${segment(project.id)}/graph?${graphParams}`, { signal: abort.signal }).then(next => { setGraph(next); setBranches(next.branches); }).catch(e => {
       if (abort.signal.aborted) return;
       if (e instanceof ApiError && e.status === 409) update({ ...project, sync_status: 'syncing' });
       else setError(e.message);
@@ -215,7 +217,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     </section>
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
     {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
-    <div className="project-toolbar"><button onClick={() => { setId(''); setNoteContext(null); }}>Volver a proyectos</button><h3>{project.name}</h3><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{primaryBranches.map(b => <option key={b} value={b}>{b}</option>)}{branches.filter(b => !primaryBranches.includes(b)).map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
+    <div className="project-toolbar"><button onClick={() => { setId(''); setNoteContext(null); }}>Volver a proyectos</button><h3>{project.name}</h3><label>Rama<select aria-label="Rama" aria-describedby="branch-help" multiple size={Math.min(5, branches.length + 1)} value={branch.length ? branch : ['']} disabled={active} onChange={event => { const selected = Array.from(event.target.selectedOptions, option => option.value); setBranch(selected.includes('') && !branch.length ? selected.filter(Boolean) : selected.includes('') ? [] : selected); }}><option value="">Todas las ramas</option>{primaryBranches.map(b => <option key={b} value={b}>{b}</option>)}{branches.filter(b => !primaryBranches.includes(b)).map(b => <option key={b} value={b}>{b}</option>)}</select><small id="branch-help">Ctrl/⌘ + clic para seleccionar varias ramas. «Todas las ramas» restablece el filtro.</small></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
     <p className="project-url"><a href={project.repo_url} target="_blank" rel="noopener noreferrer">{project.repo_url}</a></p>
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
     <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Objetivos'], ['milestones', 'Hitos'], ['notes', 'Notas']] as const).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => { setNoteContext(null); setTab(value); }}>{label}</button>)}</div>

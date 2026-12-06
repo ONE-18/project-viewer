@@ -153,14 +153,16 @@ class GitService:
                          [fields[i], fields[i + 1].split(), *fields[i + 2:i + 6]]))
                 for i in range(0, len(fields), 6)]
 
-    def graph(self, project_id: int, branch: str | None = None, limit: int = 100) -> dict:
+    def graph(self, project_id: int, branch: str | list[str] | None = None, limit: int = 100) -> dict:
         if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("Límite no válido (1–500)")
         with self._locked(project_id) as path:
             branches, tags, decorations = self._refs(path)
-            if branch is not None and (not isinstance(branch, str) or branch not in branches):
+            selected = [branch] if isinstance(branch, str) else branch
+            if selected is not None and (not isinstance(selected, list) or len(selected) > 100
+                or any(not isinstance(b, str) or b not in branches for b in selected)):
                 raise ValueError("Rama no válida")
-            revisions = [f"refs/heads/{branch}"] if branch else ["--branches", "--tags"]
+            revisions = [f"refs/heads/{b}" for b in dict.fromkeys(selected)] if selected else ["--branches", "--tags"]
             commits = self._commits(path, *revisions, count=limit + 1) if branches or tags else []
             truncated = len(commits) > limit
             commits = commits[:limit]

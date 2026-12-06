@@ -55,6 +55,11 @@ def test_project_creation_duplicate_sync_and_history_contract(tmp_path, monkeypa
         assert client.get("/api/projects").json() == [result]
         assert client.post("/api/projects", json={"url": result["repo_url"]}).status_code == 409
         assert client.get(f"/api/projects/{project_id}/graph").json()["branches"] == ["main"]
+        def multiple_graph(_self, _id, branches, _limit):
+            assert branches == ["main", "feature/test"]
+            return {"commits": [], "branches": branches, "tags": [], "truncated": False}
+        monkeypatch.setattr(GitService, "graph", multiple_graph)
+        assert client.get(f"/api/projects/{project_id}/graph?branch=main&branch=feature%2Ftest").status_code == 200
         assert client.get(f"/api/projects/{project_id}/graph?limit=501").status_code == 422
         assert client.post(f"/api/projects/{project_id}/sync").status_code == 202
         assert wait_sync(client, project_id)["sync_status"] == "ready"

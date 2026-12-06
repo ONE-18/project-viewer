@@ -101,7 +101,7 @@ def project_router(app, require_auth):
             raise HTTPException(404, "No se pudo leer la referencia del repositorio")
 
     @router.get("/{project_id}/graph")
-    def graph(project_id: int, branch: str | None = Query(None, max_length=255),
+    def graph(project_id: int, branch: list[str] | None = Query(None, max_length=100),
               limit: int = Query(100, ge=1, le=500)):
         return read_history(project_id, app.state.git_service.graph, branch, limit)
 

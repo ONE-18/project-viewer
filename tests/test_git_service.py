@@ -93,6 +93,11 @@ def test_graph_merge_tags_branch_filter_and_limit(local_repo, local_service):
     small = local_service.graph(1, limit=2)
     assert len(small["commits"]) == 2 and small["truncated"] is True
     assert local_service.graph(1, limit=4)["truncated"] is False
+    both = local_service.graph(1, ["main", "feature"])
+    assert {c["sha"] for c in both["commits"]} == {c["sha"] for c in graph["commits"]}
+    assert len(both["commits"]) == len(graph["commits"])
+    with pytest.raises(ValueError):
+        local_service.graph(1, ["main", "--all"])
     for branch in ["--all", "main~1", "main..feature", "refs/heads/main", "missing"]:
         with pytest.raises(ValueError):
             local_service.graph(1, branch)
