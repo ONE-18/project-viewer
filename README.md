@@ -12,6 +12,10 @@ No hay proyectos ni métricas ficticias. Los repositorios se añaden por URL HTT
 
 ## Notas Markdown
 
+También se pueden vincular notas a objetivos: Notas → Nueva nota (o Editar nota) → Tipo de enlace: Objetivo → seleccionar un objetivo del proyecto. Funciona sin Git. Se valida que el objetivo pertenezca al mismo proyecto; si se elimina posteriormente, la nota conserva la referencia y se puede seguir editando o quitar el enlace.
+
+Verificado para esta ampliación: 128 pruebas backend, 49 de navegador y una integración de escritura real adicional con recarga/persistencia. Migración a esquema `0006` aplicada con copia previa en `/data/pre-goal-notes.sqlite3`; proyectos, objetivos, hitos y notas comparados íntegramente y conservados. Contenedor habitual healthy, pruebas de escritura realizadas solo en contenedor desechable eliminado después.
+
 La pestaña Notas permite crear, editar, previsualizar y borrar notas locales, con título y fechas de creación/edición. El contenido se conserva como Markdown en SQLite. Las imágenes incrustadas no se cargan y el HTML arbitrario no se ejecuta; tampoco se permiten enlaces JavaScript. Los enlaces web normales requieren una acción explícita del usuario.
 
 Cada nota puede tener una referencia opcional a un commit (SHA completo de 40 caracteres), una rama existente o un hito del mismo proyecto. La referencia se comprueba al asociarla; si después desaparece de Git o se borra el hito, la nota y el texto de la referencia se conservan. Se puede editar el contenido sin volver a validar una referencia sin cambios, o quitar el enlace. No se escribe en GitHub. Las notas sin referencia funcionan aunque Git no esté disponible.
