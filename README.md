@@ -12,6 +12,10 @@ No hay proyectos ni métricas ficticias. Los repositorios se añaden por URL HTT
 
 ## Notas Markdown
 
+Puedes iniciar una nota ya enlazada mediante «Añadir nota» en el detalle de un commit seleccionado o en la tarjeta de un objetivo/hito (también en Kanban). Se abre la pestaña Notas con tipo y destino preseleccionados: solo falta escribir título/contenido y guardar. Abrir o cancelar el formulario no crea ninguna nota. Las nuevas notas manuales siguen disponibles sin enlace inicial.
+
+Verificación de notas contextuales: 52 pruebas de navegador correctas, más integración real desde los tres orígenes contra API y Git en contenedor desechable. Sin migración ni cambios de datos existentes.
+
 También se pueden vincular notas a objetivos: Notas → Nueva nota (o Editar nota) → Tipo de enlace: Objetivo → seleccionar un objetivo del proyecto. Funciona sin Git. Se valida que el objetivo pertenezca al mismo proyecto; si se elimina posteriormente, la nota conserva la referencia y se puede seguir editando o quitar el enlace.
 
 Verificado para esta ampliación: 128 pruebas backend, 49 de navegador y una integración de escritura real adicional con recarga/persistencia. Migración a esquema `0006` aplicada con copia previa en `/data/pre-goal-notes.sqlite3`; proyectos, objetivos, hitos y notas comparados íntegramente y conservados. Contenedor habitual healthy, pruebas de escritura realizadas solo en contenedor desechable eliminado después.

@@ -4,6 +4,7 @@ import { request } from './projects';
 
 type Note = { id: number; project_id: number; title: string; content: string; created_at: string; updated_at: string; link_type: 'commit' | 'branch' | 'milestone' | 'goal' | null; link_target: string | null };
 type Fields = Pick<Note, 'title' | 'content' | 'link_type' | 'link_target'>;
+export type NoteContext = { link_type: 'commit' | 'goal' | 'milestone'; link_target: string };
 type Milestone = { id: number; version: string };
 const empty: Fields = { title: '', content: '', link_type: null, link_target: null };
 const linkNames = { commit: 'Commit', branch: 'Rama', milestone: 'Hito', goal: 'Objetivo' };
@@ -12,14 +13,14 @@ function Preview({ content }: { content: string }) {
   return <div className="note-markdown"><Markdown skipHtml components={{ img: ({ alt }) => <span className="notice">[Imagen bloqueada{alt ? `: ${alt}` : ''}]</span>, a: ({ href, children }) => href ? <a href={href} rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{content}</Markdown></div>;
 }
 
-export function Notes({ projectId }: { projectId: string | number }) {
+export function Notes({ projectId, initialContext }: { projectId: string | number; initialContext?: NoteContext }) {
   const base = `projects/${encodeURIComponent(projectId)}/notes`;
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [editing, setEditing] = useState<Note | 'new' | null>(null);
-  const [fields, setFields] = useState<Fields>(empty);
+  const [editing, setEditing] = useState<Note | 'new' | null>(initialContext ? 'new' : null);
+  const [fields, setFields] = useState<Fields>(() => ({ ...empty, ...(initialContext ? { link_type: initialContext.link_type, link_target: initialContext.link_target } : {}) }));
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [milestones, setMilestones] = useState<Milestone[]>([]);

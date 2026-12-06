@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request } from './projects';
+import type { NoteContext } from './notes';
 
 type Id = string | number;
 type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null };
@@ -12,7 +13,7 @@ const emptyGoal: GoalFields = { title: '', description: '', status: 'pending', t
 const sameId = (a: Id | null, b: Id | null) => String(a) === String(b);
 const json = (method: string, body?: object): RequestInit => ({ method, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
 
-export function Planning({ projectId, tab }: { projectId: Id; tab: 'goals' | 'milestones' }) {
+export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'goals' | 'milestones'; onAddNote: (context: NoteContext) => void }) {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,7 +79,7 @@ export function Planning({ projectId, tab }: { projectId: Id; tab: 'goals' | 'mi
     void mutate(editingGoal === 'new' ? 'goals' : `goals/${encodeURIComponent(editingGoal.id)}`, editingGoal === 'new' ? 'POST' : 'PATCH', body, () => setEditingGoal(null));
   }
   function goalCard(goal: Goal) {
-    return <article className="planning-card" key={goal.id}><h4>{goal.title}</h4><p className="planning-description">{goal.description}</p>{goal.target_date && <p>Fecha objetivo: <time dateTime={goal.target_date}>{goal.target_date}</time></p>}<p>Hito: {milestones.find(m => sameId(m.id, goal.milestone_id))?.version || 'Sin hito'}</p><label>Estado de {goal.title}<select aria-label={`Estado de ${goal.title}`} disabled={busy} value={goal.status} onChange={e => void mutate(`goals/${encodeURIComponent(goal.id)}`, 'PATCH', { status: e.target.value })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="planning-actions"><button disabled={busy} onClick={() => editGoal(goal)}>Editar objetivo</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el objetivo «${goal.title}»?`)) void mutate(`goals/${encodeURIComponent(goal.id)}`, 'DELETE'); }}>Eliminar objetivo</button></div></article>;
+    return <article className="planning-card" key={goal.id}><h4>{goal.title}</h4><p className="planning-description">{goal.description}</p>{goal.target_date && <p>Fecha objetivo: <time dateTime={goal.target_date}>{goal.target_date}</time></p>}<p>Hito: {milestones.find(m => sameId(m.id, goal.milestone_id))?.version || 'Sin hito'}</p><label>Estado de {goal.title}<select aria-label={`Estado de ${goal.title}`} disabled={busy} value={goal.status} onChange={e => void mutate(`goals/${encodeURIComponent(goal.id)}`, 'PATCH', { status: e.target.value })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="planning-actions"><button disabled={busy} onClick={() => onAddNote({ link_type: 'goal', link_target: String(goal.id) })}>Añadir nota</button><button disabled={busy} onClick={() => editGoal(goal)}>Editar objetivo</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el objetivo «${goal.title}»?`)) void mutate(`goals/${encodeURIComponent(goal.id)}`, 'DELETE'); }}>Eliminar objetivo</button></div></article>;
   }
   if (loading) return <p role="status">Cargando planificación…</p>;
   if (error) return <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar planificación</button></div>;
@@ -98,7 +99,7 @@ export function Planning({ projectId, tab }: { projectId: Id; tab: 'goals' | 'mi
         <label>Tag existente<select aria-label="Tag existente" value={milestoneFields.tag_name || ''} onChange={e => setMilestoneFields({ ...milestoneFields, tag_name: e.target.value || null })}><option value="">Sin tag</option>{milestoneFields.tag_name && !tags.some(t => t.name === milestoneFields.tag_name) && <option value={milestoneFields.tag_name}>{milestoneFields.tag_name} (actual)</option>}{tags.map(tag => <option key={tag.name} value={tag.name}>{tag.name}</option>)}</select></label>
         <div className="planning-actions"><button disabled={busy} type="submit">Guardar hito</button><button disabled={busy} type="button" onClick={() => setEditingMilestone(null)}>Cancelar</button></div>
       </form>}
-      {!milestones.length ? <p>Todavía no hay hitos.</p> : <div className="goal-list">{milestones.map(m => <article className="planning-card" key={m.id}><h4>{m.version}</h4><p className="planning-description">{m.description}</p>{m.target_date && <p>Fecha objetivo: <time dateTime={m.target_date}>{m.target_date}</time></p>}<p>Tag: {m.tag_name || 'Sin tag'}</p><progress aria-label={`Progreso de ${m.version}`} max={100} value={m.progress} /><p>{m.completed_goals} de {m.total_goals} objetivos completados · {m.progress}%</p><div className="planning-actions"><button disabled={busy} onClick={() => editMilestone(m)}>Editar hito</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el hito «${m.version}»? Sus objetivos se conservarán sin hito.`)) void mutate(`milestones/${encodeURIComponent(m.id)}`, 'DELETE'); }}>Eliminar hito</button></div></article>)}</div>}
+      {!milestones.length ? <p>Todavía no hay hitos.</p> : <div className="goal-list">{milestones.map(m => <article className="planning-card" key={m.id}><h4>{m.version}</h4><p className="planning-description">{m.description}</p>{m.target_date && <p>Fecha objetivo: <time dateTime={m.target_date}>{m.target_date}</time></p>}<p>Tag: {m.tag_name || 'Sin tag'}</p><progress aria-label={`Progreso de ${m.version}`} max={100} value={m.progress} /><p>{m.completed_goals} de {m.total_goals} objetivos completados · {m.progress}%</p><div className="planning-actions"><button disabled={busy} onClick={() => onAddNote({ link_type: 'milestone', link_target: String(m.id) })}>Añadir nota</button><button disabled={busy} onClick={() => editMilestone(m)}>Editar hito</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el hito «${m.version}»? Sus objetivos se conservarán sin hito.`)) void mutate(`milestones/${encodeURIComponent(m.id)}`, 'DELETE'); }}>Eliminar hito</button></div></article>)}</div>}
     </>}
   </section>;
 }
