@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Planning } from './planning';
 import { Notes } from './notes';
 import { GitHubBrowser } from './github-browser';
 
 export type Project = { id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
+type AccountPreview = { confirmation_id: string; account: string; total: number; to_add: number; already_added: number; private_count: number; repositories: { url: string; full_name: string; private: boolean; added: boolean }[] };
+type AccountImport = { created: number; skipped: number; projects: Project[] };
 type Commit = { sha: string; parents: string[]; author: string; email: string; date: string; message: string; refs: string[] };
 type Graph = { commits: Commit[]; branches: string[]; tags: { name: string; sha: string }[]; truncated: boolean };
 type Detail = Omit<Commit, 'refs'> & { files: { path: string; status: string; additions: number | null; deletions: number | null }[]; files_truncated: boolean };
@@ -89,6 +91,9 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
   const [url, setUrl] = useState('');
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [accountPreview, setAccountPreview] = useState<AccountPreview | null>(null);
+  const [importResult, setImportResult] = useState<AccountImport | null>(null);
+  const importing = useRef(false);
   const [pollRetry, setPollRetry] = useState(0);
   const [branches, setBranches] = useState<string[]>([]);
   const [tab, setTab] = useState<'history' | 'goals' | 'milestones' | 'notes'>('history');
@@ -110,17 +115,41 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
     return () => { clearTimeout(timer); abort.abort(); };
   }, [projects, pollRetry]);
   async function add(event: React.FormEvent) {
-    event.preventDefault(); setActionError('');
+    event.preventDefault();
+    if (busy || importing.current) return;
+    setActionError(''); setAccountPreview(null); setImportResult(null);
+    let account = false;
     try {
       const parsed = new URL(url);
-      if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com' || parsed.port || parsed.username || parsed.password || !/^\/[^/]+\/[^/]+\/?$/.test(parsed.pathname) || parsed.search || parsed.hash) throw new Error();
-    } catch { setActionError('Introduce una URL https://github.com/propietario/repositorio válida.'); return; }
-    setBusy(true);
+      if (!/^https:\/\/github\.com\//i.test(url) || /[?#\\\s]/.test(url) || parsed.protocol !== 'https:' || parsed.hostname !== 'github.com' || parsed.port || parsed.username || parsed.password || !/^\/[A-Za-z0-9-]+(?:\/[A-Za-z0-9_.-]+)?\/?$/.test(parsed.pathname) || parsed.search || parsed.hash) throw new Error();
+      account = /^\/[^/]+\/?$/.test(parsed.pathname);
+    } catch { setActionError('Introduce una URL https://github.com/propietario o https://github.com/propietario/repositorio válida.'); return; }
+    importing.current = true; setBusy(true);
     try {
+      if (account) {
+        setAccountPreview(await request<AccountPreview>('github/account-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) }));
+        return;
+      }
       const next = await request<Project>('projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
       added(next); setUrl('');
     } catch (e) { setActionError((e as Error).message); }
-    finally { setBusy(false); }
+    finally { importing.current = false; setBusy(false); }
+  }
+  async function confirmAccount() {
+    if (!accountPreview || !accountPreview.to_add || busy || importing.current) return;
+    importing.current = true; setBusy(true); setActionError('');
+    try {
+      const result = await request<AccountImport>('github/account-import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation_id: accountPreview.confirmation_id }) });
+      result.projects.forEach(update);
+      if (result.projects[0]) added(result.projects[0]);
+      setImportResult(result); setAccountPreview(null); setUrl('');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setAccountPreview(null);
+        setActionError('La confirmación ha caducado o ya no es válida. Debes volver a analizar la cuenta.');
+      } else setActionError((e as Error).message);
+    }
+    finally { importing.current = false; setBusy(false); }
   }
   async function sync() {
     if (!project) return;
@@ -149,7 +178,17 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
   }, [project?.id, sha]);
   const active = project?.sync_status === 'pending' || project?.sync_status === 'syncing';
   return <>
-    <form className="add-project" onSubmit={event => void add(event)}><label htmlFor="repo-url">URL de GitHub</label><div><input id="repo-url" type="url" required placeholder="https://github.com/propietario/repositorio" value={url} onChange={event => setUrl(event.target.value)} disabled={busy} /><button type="submit" disabled={busy}>Añadir proyecto</button></div></form>
+    <form className="add-project" onSubmit={event => void add(event)}><label htmlFor="repo-url">URL de GitHub</label><div><input id="repo-url" type="url" required placeholder="https://github.com/propietario/repositorio" value={url} onChange={event => { setUrl(event.target.value); setAccountPreview(null); setImportResult(null); setActionError(''); }} disabled={busy} /><button type="submit" disabled={busy}>Añadir proyecto</button></div></form>
+    {accountPreview && <section className="state-panel" aria-labelledby="account-import-heading">
+      <h3 id="account-import-heading">Confirmar importación de cuenta</h3>
+      <p>Cuenta: {accountPreview.account}</p>
+      <p>Total: {accountPreview.total} · Por añadir: {accountPreview.to_add} · Ya añadidos: {accountPreview.already_added} · Privados: {accountPreview.private_count}</p>
+      <p>Solo se incluyen los repositorios visibles para el token configurado en el servidor. Las descargas se pondrán en cola al confirmar.</p>
+      <ul>{accountPreview.repositories.map(repo => <li key={repo.url}><span>{repo.full_name}</span> · {repo.private ? 'Privado' : 'Público'}{repo.added ? ' · Ya añadido' : ''}</li>)}</ul>
+      <button disabled={busy || accountPreview.to_add === 0} onClick={() => void confirmAccount()}>Confirmar importación</button>
+      <button disabled={busy} onClick={() => setAccountPreview(null)}>Cancelar</button>
+    </section>}
+    {importResult && <p role="status">Importación completada. Creados: {importResult.created} · Omitidos: {importResult.skipped}. Descargas en cola.</p>}
     <GitHubBrowser projects={projects} onAdded={added} />
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
     {!project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
