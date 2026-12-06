@@ -40,7 +40,9 @@ test('cambia rama y muestra detalle accesible de commit con archivos y valores d
   await page.route('**/api/projects/p1/commits/ccccccc', r => r.fulfill({ json: { ...graph.commits[2], message: 'Cambio lateral\n\nExplicación completa', files: [{ path: 'src/app.ts', status: 'modified', additions: 12, deletions: 3 }, { path: 'image.png', status: 'added', additions: null, deletions: null }], files_truncated: true } }));
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByLabel('Rama', { exact: true }).selectOption('feature');
+  await page.getByRole('button', { name: 'Rama', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'feature', exact: true }).check();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /aaaaaaa/ })).toHaveCount(0);
   await page.getByRole('button', { name: /ccccccc/ }).click();
   const detail = page.getByRole('region', { name: 'Detalle del commit' });
@@ -80,7 +82,9 @@ test('el selector cambia proyecto y limpia la rama anterior', async ({ page }) =
   });
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByLabel('Rama', { exact: true }).selectOption('feature');
+  await page.getByRole('button', { name: 'Rama', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'feature', exact: true }).check();
+  await page.keyboard.press('Escape');
   await switchProject(page, 'otro/repo');
   await expect(page.getByRole('button', { name: /fffffff/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /ccccccc/ })).toHaveCount(0);

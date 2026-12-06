@@ -10,7 +10,9 @@ test('alta y sincronización GitHub reales desde el navegador', async ({ page })
   await page.getByRole('button', { name: 'Añadir proyecto', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible({ timeout: 150_000 });
   await expect(page.locator('.ref.tag').first()).toBeVisible();
-  const branches = await page.getByLabel('Rama', { exact: true }).locator('option').allTextContents();
+  await page.getByRole('button', { name: 'Rama', exact: true }).click();
+  const branches = await page.getByRole('group', { name: 'Seleccionar ramas' }).locator('label').allTextContents();
+  await page.keyboard.press('Escape');
   expect(branches.length).toBeGreaterThan(1);
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible({ timeout: 150_000 });

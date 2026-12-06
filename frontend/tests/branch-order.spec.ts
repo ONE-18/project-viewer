@@ -7,12 +7,14 @@ for (const primary of ['main', 'master']) {
     await page.route('**/api/projects/1/graph?*', r => r.fulfill({ json: { commits: [], branches: ['develop', 'feature/test', primary], tags: [], truncated: false } }));
     await page.goto('/');
     await page.getByRole('button', { name: 'Abrir proyecto repo', exact: true }).click();
-    const selector = page.getByLabel('Rama', { exact: true });
-    await expect(selector.locator('option').first()).toHaveText('Todas las ramas');
-    await expect(selector.locator('option').nth(1)).toHaveText(primary);
-    await selector.selectOption(primary);
-    await expect(selector).toHaveValue(primary);
-    await selector.selectOption('');
-    await expect(selector).toHaveValue('');
+    const selector = page.getByRole('button', { name: 'Rama', exact: true });
+    await selector.click();
+    const options = page.getByRole('group', { name: 'Seleccionar ramas' }).locator('label');
+    await expect(options.first()).toHaveText('Todas las ramas');
+    await expect(options.nth(1)).toHaveText(primary);
+    await page.getByRole('checkbox', { name: primary, exact: true }).check();
+    await expect(selector).toContainText(primary);
+    await page.getByRole('checkbox', { name: 'Todas las ramas', exact: true }).check();
+    await expect(selector).toContainText('Todas las ramas');
   });
 }

@@ -1,0 +1,7 @@
+.branch-picker { position: relative; display: grid; gap: 8px; flex: 1 1 160px; min-width: 0; }
+.branch-trigger { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 12px; font: inherit; text-align: left; min-width: 0; }
+.branch-trigger > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.branch-options { position: absolute; top: 100%; left: 0; right: 0; margin-top: 6px; padding: 6px; z-index: 20; max-height: 260px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 8px 24px #0002; }
+.project-toolbar .branch-options label { display: flex; align-items: center; gap: 10px; padding: 10px 8px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.branch-options label:hover, .branch-options label:focus-within { background: var(--subtle); border-radius: 6px; }
+.branch-options input { width: 16px; height: 16px; flex: 0 0 16px; padding: 0; accent-color: var(--accent); }
