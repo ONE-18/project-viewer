@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openFirstProject } from './navigation';
 
 // Solo instancia desechable explícita. No crea proyectos ni necesita Git.
 test('CRUD real de notas Markdown sin enlace', async ({ page, request, baseURL }) => {
@@ -11,7 +12,7 @@ test('CRUD real de notas Markdown sin enlace', async ({ page, request, baseURL }
   let noteId: number | undefined;
   try {
     await page.goto('/');
-    await page.getByLabel('Proyecto', { exact: true }).selectOption(id!);
+    await openFirstProject(page);
     await page.getByRole('tab', { name: 'Notas', exact: true }).click();
     await page.getByRole('button', { name: 'Nueva nota' }).click();
     await page.getByLabel('Título', { exact: true }).fill(title);

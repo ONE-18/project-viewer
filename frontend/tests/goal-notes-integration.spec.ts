@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFirstProject, switchProject } from './navigation';
 
 test('nota vinculada a objetivo real persiste al recargar', async ({ page, request, baseURL }) => {
   test.skip(process.env.PLAYWRIGHT_GOAL_NOTES_WRITE !== '1', 'Solo contenedor desechable');
@@ -7,6 +8,7 @@ test('nota vinculada a objetivo real persiste al recargar', async ({ page, reque
   expect(goalResponse.status()).toBe(201);
   const goal = await goalResponse.json();
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Notas', exact: true }).click();
   await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
   await page.getByLabel('Título', { exact: true }).fill('Nota del objetivo');

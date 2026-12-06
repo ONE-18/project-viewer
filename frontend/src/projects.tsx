@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Planning } from './planning';
 import { Notes, type NoteContext } from './notes';
 import { GitHubBrowser } from './github-browser';
+import { ProjectCatalog } from './project-catalog';
 
-export type Project = { id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
+export type Project = { created_at?: string; id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
 type AccountPreview = { confirmation_id: string; account: string; total: number; to_add: number; already_added: number; private_count: number; repositories: { url: string; full_name: string; private: boolean; added: boolean }[] };
 type AccountImport = { created: number; skipped: number; projects: Project[] };
 type Commit = { sha: string; parents: string[]; author: string; email: string; date: string; message: string; refs: string[] };
@@ -79,8 +80,8 @@ function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: st
 
 export function Projects({ projects: initialProjects, showTools }: { projects: Project[]; showTools: boolean }) {
   const [projects, setProjects] = useState(initialProjects);
-  const [id, setId] = useState(projects[0]?.id || '');
-  const project = projects.find(p => String(p.id) === String(id)) || projects[0];
+  const [id, setId] = useState<string | number>('');
+  const project = projects.find(p => String(p.id) === String(id));
   const [branch, setBranch] = useState('');
   const [graph, setGraph] = useState<Graph | null>(null);
   const [error, setError] = useState('');
@@ -113,6 +114,10 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   }
   function added(next: Project) {
     update(next); setId(next.id); setBranch(''); setBranches([]); setGraph(null); setSha(''); setDetail(null); setActionError('');
+  }
+  function openProject(next: Project) {
+    setId(next.id); setBranch(''); setBranches([]); setGraph(null); setSha('');
+    setDetail(null); setNoteContext(null); setTab('history'); setRetry(r => r + 1);
   }
   useEffect(() => {
     const pending = projects.filter(p => p.sync_status === 'pending' || p.sync_status === 'syncing');
@@ -204,8 +209,8 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     <GitHubBrowser projects={projects} onAdded={added} />
     </section>
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
-    {!project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
-    <div className="project-toolbar"><label>Proyecto<select aria-label="Proyecto" value={project.id} onChange={event => { setId(event.target.value); setBranch(''); setBranches([]); setGraph(null); setSha(''); setRetry(r => r + 1); }}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{branches.map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
+    {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
+    <div className="project-toolbar"><button onClick={() => { setId(''); setNoteContext(null); }}>Volver a proyectos</button><h3>{project.name}</h3><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{branches.map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
     <p className="project-url"><a href={project.repo_url} target="_blank" rel="noopener noreferrer">{project.repo_url}</a></p>
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
     <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Objetivos'], ['milestones', 'Hitos'], ['notes', 'Notas']] as const).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => { setNoteContext(null); setTab(value); }}>{label}</button>)}</div>

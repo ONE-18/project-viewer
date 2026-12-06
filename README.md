@@ -42,6 +42,8 @@ API: `GET/POST /api/projects/{id}/goals` y `/milestones`; `PATCH/DELETE` sobre e
 
 ## Ejecutar
 
+La pantalla inicial es el catálogo de proyectos, con lista compacta y cuadrícula opcional, búsqueda por nombre/cuenta, filtros de cuenta y estado de sincronización, y orden por nombre, incorporación o última sincronización. Vista/filtros/orden se conservan en este navegador. Abre un proyecto para usar historial, objetivos, hitos y notas a todo el ancho; «Volver a proyectos» regresa al catálogo conservando los filtros. «Añadir proyectos» sigue en la cabecera. La fecha de incorporación procede de SQLite, no de la creación del repositorio en GitHub.
+
 Requisitos: Docker Engine y Docker Compose v2 o posterior.
 
 ```sh

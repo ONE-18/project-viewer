@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFirstProject, switchProject } from './navigation';
 
 const project = { id: 1, name: 'equipo/repo', repo_url: 'https://github.com/equipo/repo', default_branch: null, last_synced_at: null, sync_status: 'error', sync_error: 'Git no disponible' };
 const initial = { id: 10, project_id: 1, title: 'Referencia conservada', content: '**Texto**', created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-02T11:00:00Z', link_type: 'milestone', link_target: '99' };
@@ -29,6 +30,7 @@ test('notas CRUD sin Git: POST explícito, PATCH parcial, referencias y confirma
     return r.fulfill({ json: notes.find(n => n.id === 11) });
   });
   await page.goto('/');
+  await openFirstProject(page);
   await expect(page.getByRole('tab', { name: 'Historial' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Notas', exact: true }).click();
   await expect(page.getByRole('article')).toContainText('Hito: 99');
@@ -60,7 +62,8 @@ test('notas CRUD sin Git: POST explícito, PATCH parcial, referencias y confirma
   page.once('dialog', d => d.accept());
   await card.getByRole('button', { name: 'Eliminar nota' }).click();
   await expect(card).toHaveCount(0);
-  await page.getByLabel('Proyecto', { exact: true }).selectOption('2');
+  await switchProject(page, 'otro/repo');
+  await page.getByRole('tab', { name: 'Notas', exact: true }).click();
   await expect(page.getByText('Todavía no hay notas.')).toBeVisible();
 });
 
@@ -71,6 +74,7 @@ test('Markdown seguro en notas y preview: HTML y javascript inertes, ninguna ima
   page.on('request', r => { if (r.resourceType() === 'image') images.push(r.url()); });
   await page.route('**/api/projects/1/notes', r => r.fulfill({ json: [{ ...initial, content }] }));
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Notas', exact: true }).click();
   await expect(page.getByRole('article').getByRole('heading', { name: 'Seguro' })).toBeVisible();
   await page.getByRole('button', { name: 'Editar nota' }).click();
@@ -92,6 +96,7 @@ test('carga, reintento, límites, SHA inválido y error de escritura conservan b
     return r.fulfill(++reads === 1 ? { status: 503, json: { detail: 'Notas no disponibles' } } : { json: [] });
   });
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Notas', exact: true }).click();
   await expect(page.getByText('Cargando notas…')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('Notas no disponibles');
@@ -123,6 +128,7 @@ test('notas responsive a 320 y 1440px en claro y oscuro', async ({ page }) => {
   await setup(page);
   await page.route('**/api/projects/1/notes', r => r.fulfill({ json: [{ ...initial, title: 'Largo'.repeat(40), content: `# ${'Texto'.repeat(80)}\n\n\`\`\`\n${'código'.repeat(200)}\n\`\`\`` }] }));
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Notas', exact: true }).click();
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 850 });

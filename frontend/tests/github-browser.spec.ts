@@ -85,7 +85,7 @@ test('añade solo el seleccionado, selecciona el proyecto y activa el sondeo; ad
   const selected = panel.getByRole('listitem').filter({ hasText: repo.full_name });
   await selected.getByRole('button', { name: 'Añadir', exact: true }).click();
   await expect(selected.getByRole('button', { name: 'Ya añadido' })).toBeDisabled();
-  await expect(page.getByLabel('Proyecto', { exact: true })).toHaveValue('5');
+  await expect(page.getByRole('button', { name: 'Volver a proyectos', exact: true })).toBeVisible();
   await expect(page.getByText('Esta rama no tiene commits disponibles.')).toBeVisible({ timeout: 8000 });
   expect(reads).toBeGreaterThan(0);
   expect(posts).toEqual([{ url: repo.url }]);

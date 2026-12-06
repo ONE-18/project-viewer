@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openFirstProject } from './navigation';
 const project = { id: 'p1', name: 'equipo/repo', repo_url: 'https://github.com/equipo/repo', default_branch: 'main', last_synced_at: null, sync_status: 'ready', sync_error: null };
 const graph = { commits: [{ sha: 'abc1234', parents: [], author: 'Ana', email: 'ana@example.test', date: '2026-01-01', message: 'Inicio', refs: ['main'] }], branches: ['main'], tags: [], truncated: false };
 test.beforeEach(async ({ page }) => {
@@ -43,6 +44,7 @@ test('sincroniza manualmente, muestra error y permite reintentar', async ({ page
   await page.route('**/api/projects/p1', route => route.fulfill({ json: attempts === 1 ? { ...project, sync_status: 'error', sync_error: 'GitHub no disponible' } : project }));
   await page.goto('/');
   await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
+  await openFirstProject(page);
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible();
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('GitHub no disponible');
@@ -59,6 +61,7 @@ test('un 409 del grafo espera al proyecto y vuelve a cargar sin estado vacío', 
   await page.route('**/api/projects/p1', route => route.fulfill({ json: project }));
   await page.goto('/');
   await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
+  await openFirstProject(page);
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible({ timeout: 10000 });
   expect(graphs).toBe(2);
   await expect(page.getByText('Todavía no hay proyectos')).toHaveCount(0);

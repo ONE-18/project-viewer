@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openFirstProject } from './navigation';
 
 // Lectura únicamente: el padre prepara un proyecto real ya sincronizado.
 // Nunca da de alta repositorios ni llama a /sync.
@@ -14,7 +15,7 @@ test('consulta un proyecto Git real existente sin mutarlo', async ({ page, reque
   const graph = await graphResponse.json();
   expect(graph.commits.length).toBeGreaterThan(0);
   await page.goto('/');
-  await page.getByLabel('Proyecto', { exact: true }).selectOption(id!);
+  await openFirstProject(page);
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible();
   await expect(page.locator('circle[data-commit]')).toHaveCount(graph.commits.length);
   const sha = graph.commits[0].sha;

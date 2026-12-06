@@ -18,6 +18,7 @@ def serialize(project):
         "id": project.id,
         "name": project.name,
         "repo_url": project.repo_url,
+        "created_at": project.created_at.replace(tzinfo=timezone.utc),
         "default_branch": project.default_branch,
         "last_synced_at": (project.last_synced_at.replace(tzinfo=timezone.utc)
                            if project.last_synced_at else None),

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFirstProject, switchProject } from './navigation';
 
 const project = { id: 1, name: 'equipo/repo', repo_url: 'https://github.com/equipo/repo', default_branch: null, last_synced_at: null, sync_status: 'error', sync_error: 'Git no disponible' };
 const goal = { id: 10, project_id: 1, title: 'Preparar entrega', description: 'Trabajo real', status: 'pending', target_date: '2027-01-15', milestone_id: null };
@@ -30,6 +31,7 @@ test('CRUD de objetivos con campos explícitos, edición parcial, Kanban y DELET
     return r.fulfill({ json: goals.find(g => g.id === 11) });
   });
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Objetivos' }).click();
   await page.getByRole('button', { name: 'Nuevo objetivo', exact: true }).click();
   await page.getByLabel('Título', { exact: true }).fill('Nuevo objetivo');
@@ -78,6 +80,7 @@ test('CRUD de hitos, tag existente, progreso y desasociación al borrar', async 
     return r.fulfill({ json: milestones.find(m => m.id === id) });
   });
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Hitos', exact: true }).click();
   await page.getByRole('button', { name: 'Nuevo hito' }).click();
   await page.getByLabel('Versión', { exact: true }).fill('v2');
@@ -110,6 +113,7 @@ test('errores detail array conservan el formulario y permiten reintentar sin inv
     return r.fulfill({ json: [] });
   });
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Objetivos' }).click();
   await page.getByRole('button', { name: 'Nuevo objetivo' }).click();
   await page.getByLabel('Título', { exact: true }).fill('Conservar texto');
@@ -139,6 +143,7 @@ test('carga y error de planificación se recuperan; tags 409 no bloquean metadat
     return r.fulfill({ json: saved ? [{ ...milestone, version: 'sin-git' }] : [] });
   });
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Hitos', exact: true }).click();
   await expect(page.getByText('Cargando planificación…')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('Planificación no disponible');
@@ -162,6 +167,7 @@ for (const width of [320, 375, 768, 1440]) {
     await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [{ ...goal, title: 'Objetivo'.repeat(25), description: 'Contenido'.repeat(300) }] }));
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/');
+  await openFirstProject(page);
     for (const theme of ['oscuro', 'claro']) {
       await page.getByRole('button', { name: `Activar tema ${theme}` }).click();
       await page.getByRole('tab', { name: 'Objetivos' }).click();
@@ -185,10 +191,12 @@ test('planificación independiente de Git, carga y aislamiento entre proyectos n
   await setup(page);
   await page.route('**/api/projects/2/goals', r => r.fulfill({ json: [] }));
   await page.goto('/');
+  await openFirstProject(page);
   await expect(page.getByRole('tab', { name: 'Historial' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', { name: 'Objetivos' }).click();
   await expect(page.getByRole('heading', { name: 'Preparar entrega' })).toBeVisible();
-  await page.getByLabel('Proyecto', { exact: true }).selectOption('2');
+  await switchProject(page, 'otro/repo');
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
   await expect(page.getByText('Todavía no hay objetivos.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Preparar entrega' })).toHaveCount(0);
 });

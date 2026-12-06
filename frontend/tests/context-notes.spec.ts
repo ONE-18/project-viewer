@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFirstProject, switchProject } from './navigation';
 
 for (const origin of ['commit', 'goal', 'milestone'] as const) {
   test(`crea nota preenlazada desde ${origin} sin guardar antes de confirmar`, async ({ page }) => {
@@ -25,6 +26,7 @@ for (const origin of ['commit', 'goal', 'milestone'] as const) {
       return r.fulfill({ status: 201, json: { ...body, id: 1, project_id: 1, created_at: commit.date, updated_at: commit.date } });
     });
     await page.goto('/');
+  await openFirstProject(page);
     if (origin === 'commit') await page.getByRole('button', { name: /aaaaaaa/ }).click();
     else await page.getByRole('tab', { name: origin === 'goal' ? 'Objetivos' : 'Hitos', exact: true }).click();
     await page.getByRole('button', { name: 'Añadir nota', exact: true }).click();

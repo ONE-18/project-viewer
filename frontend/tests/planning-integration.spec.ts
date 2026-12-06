@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openFirstProject } from './navigation';
 
 // Solo instancia DESECHABLE explícita: nunca crea proyectos ni sincroniza Git.
 test('CRUD real de planificación, progreso y desasociación', async ({ page, request, baseURL }) => {
@@ -12,7 +13,7 @@ test('CRUD real de planificación, progreso y desasociación', async ({ page, re
   try {
     expect((await request.get(base)).ok()).toBe(true);
     await page.goto('/');
-    await page.getByLabel('Proyecto', { exact: true }).selectOption(id!);
+    await openFirstProject(page);
     await page.getByRole('tab', { name: 'Hitos', exact: true }).click();
     await page.getByRole('button', { name: 'Nuevo hito' }).click();
     await page.getByLabel('Versión', { exact: true }).fill(token);

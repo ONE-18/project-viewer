@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFirstProject, switchProject } from './navigation';
 
 test('vincula una nota a un objetivo del proyecto', async ({ page }) => {
   const project = { id: 1, name: 'repo', repo_url: 'https://github.com/a/b', sync_status: 'error', sync_error: 'Offline' };
@@ -13,6 +14,7 @@ test('vincula una nota a un objetivo del proyecto', async ({ page }) => {
     return r.fulfill({ json: [] });
   });
   await page.goto('/');
+  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Notas', exact: true }).click();
   await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
   await page.getByLabel('Título', { exact: true }).fill('Decisión');

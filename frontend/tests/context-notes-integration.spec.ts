@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFirstProject, switchProject } from './navigation';
 
 test('notas contextuales reales desde commit, objetivo e hito', async ({ page, request, baseURL }) => {
   test.skip(process.env.PLAYWRIGHT_CONTEXT_NOTES_WRITE !== '1', 'Solo instancia desechable');
@@ -12,6 +13,7 @@ test('notas contextuales reales desde commit, objetivo e hito', async ({ page, r
   const graph = await (await request.get(`${base}/graph`)).json();
   const sha = graph.commits[0].sha;
   await page.goto('/');
+  await openFirstProject(page);
   for (const [type, target, tab] of [['commit', sha, 'Historial'], ['goal', String(goal.id), 'Objetivos'], ['milestone', String(milestone.id), 'Hitos']]) {
     await page.getByRole('tab', { name: tab, exact: true }).click();
     if (type === 'commit') await page.getByRole('button', { name: new RegExp(sha.slice(0, 7)) }).click();

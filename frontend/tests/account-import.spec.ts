@@ -43,8 +43,8 @@ test('solo la confirmación explícita incorpora todos, selecciona el primero y 
   expect(imports).toBe(0);
   await panel.getByRole('button', { name: 'Confirmar importación', exact: true }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
   await expect(page.getByRole('status').filter({ hasText: 'Creados: 2' })).toContainText('Omitidos: 1');
-  await expect(page.getByLabel('Proyecto', { exact: true })).toHaveValue('1');
-  await expect(page.getByLabel('Proyecto', { exact: true }).getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Volver a proyectos', exact: true })).toBeVisible();
+
   await expect(panel).toHaveCount(0);
   await expect.poll(() => [...reads].sort()).toEqual(['1', '2']);
   expect(imports).toBe(1);
