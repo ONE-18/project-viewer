@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <title>Project Viewer</title>
+  <rect width="36" height="36" rx="11" fill="#166c59"/>
+  <path fill="#fff" d="M12 9h7a6 6 0 0 1 0 12h-3v6h-4V9zm4 4v4h3a2 2 0 0 0 0-4h-3z"/>
+</svg>
