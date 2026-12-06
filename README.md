@@ -48,6 +48,8 @@ La pantalla inicial es el catálogo de proyectos, con lista compacta y cuadrícu
 
 «Creado en GitHub» procede de `created_at` de la API de GitHub, no del primer commit ni de la incorporación local. «Último commit» es la fecha de confirmación (committer) más reciente entre los commits alcanzables desde las ramas y tags sincronizados, no la fecha de push ni la última sincronización. Ambas fechas se completan al sincronizar; los repositorios existentes las recibirán en la próxima sincronización automática o manual. Un fallo de la consulta de metadatos de GitHub no impide descargar Git ni borra una fecha de creación conocida; los repositorios vacíos carecen de fecha de último commit. Para privados se utiliza el `GITHUB_TOKEN` configurado. No se hacen consultas de red al ordenar el catálogo.
 
+En el catálogo, «Sincronizar todos» pone en cola todos los proyectos, también los ocultos por los filtros. Muestra el número de proyectos pendientes o en curso y actualiza estados y fechas sin recargar ni perder la búsqueda. El botón permanece deshabilitado mientras hay trabajos pendientes; cada error de repositorio se muestra en su estado y puede reintentarse al terminar el lote. API autenticada: `POST /api/projects/sync` devuelve HTTP 202 y la lista actual de proyectos; la cola persistida admite más de 32 proyectos, con un único trabajador Git.
+
 Requisitos: Docker Engine y Docker Compose v2 o posterior.
 
 ```sh

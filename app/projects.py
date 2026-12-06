@@ -74,6 +74,13 @@ def project_router(app, require_auth):
                 result = serialize(project)
             return result
 
+    @router.post("/sync", status_code=202)
+    def sync_projects():
+        if not app.state.sync_manager.enqueue_all():
+            raise HTTPException(503, "El servicio se está cerrando; inténtalo en unos segundos")
+        with Session(app.state.engine) as db:
+            return [serialize(p) for p in db.scalars(select(Project).order_by(Project.id))]
+
     @router.get("/{project_id}")
     def project(project_id: int):
         with Session(app.state.engine) as db:

@@ -39,8 +39,9 @@ function ProjectDate({ value, label, missing }: { value: string | null | undefin
   return <span>{label}: {timestamp(value) === null ? missing : <time dateTime={value!}>{new Date(value!).toLocaleString('es')}</time>}</span>;
 }
 
-export function ProjectCatalog({ projects, onSelect }: { projects: Project[]; onSelect: (project: Project) => void }) {
+export function ProjectCatalog({ projects, onSelect, onSync, busy }: { projects: Project[]; onSelect: (project: Project) => void; onSync: () => void; busy: boolean }) {
   const [preferences, setPreferences] = useState<Preferences>(restore);
+  const pendingCount = projects.filter(project => project.sync_status === 'pending' || project.sync_status === 'syncing').length;
   const { view, query, account, status, sort } = preferences;
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(preferences)); }
@@ -87,12 +88,14 @@ export function ProjectCatalog({ projects, onSelect }: { projects: Project[]; on
     </div>
     <div className="catalog-toolbar">
       <p role="status" aria-live="polite">{visible.length} de {projects.length} proyectos</p>
+      <button type="button" disabled={busy || pendingCount > 0} onClick={onSync} title="Sincroniza todos los proyectos, incluidos los ocultos por los filtros">Sincronizar todos</button>
       <button type="button" onClick={() => setPreferences(previous => ({ ...previous, query: '', account: 'all', status: 'all' }))}>Limpiar filtros</button>
       <div role="group" aria-label="Vista del catálogo">
         <button type="button" aria-pressed={view === 'list'} onClick={() => change('view', 'list')}>Lista</button>
         <button type="button" aria-pressed={view === 'grid'} onClick={() => change('view', 'grid')}>Cuadrícula</button>
       </div>
     </div>
+    {pendingCount > 0 && <p role="status" aria-label="Sincronización global" aria-live="polite">{pendingCount} proyectos pendientes o sincronizándose.</p>}
     {!visible.length ? <div className="catalog-empty"><h3>{projects.length ? 'No hay coincidencias' : 'Todavía no hay proyectos'}</h3><p>{projects.length ? 'Prueba otra búsqueda o limpia los filtros.' : 'Añade un repositorio de GitHub para empezar.'}</p></div> : <ul className={`catalog-items catalog-${view}`}>
       {visible.map(project => <li key={project.id}><button type="button" className="catalog-project" aria-label={`Abrir proyecto ${project.name}`} onClick={() => onSelect(project)}>
         <span className="catalog-identity"><span className="catalog-account">{owner(project) || 'Cuenta no disponible'}</span><strong>{project.name}</strong></span>

@@ -35,10 +35,29 @@ class SyncManager:
             return True
 
     def enqueue_all(self):
+        with self.lock:
+            if self.closing:
+                return False
+            with Session(self.engine) as db:
+                for project in db.scalars(select(Project)):
+                    if project.id not in self.pending:
+                        project.sync_status = "pending"
+                        project.sync_error = None
+                db.commit()
+            self._fill_queue()
+            return True
+
+    def _fill_queue(self):
+        """Called with the manager lock held; persisted jobs exceed worker capacity."""
         with Session(self.engine) as db:
-            ids = list(db.scalars(select(Project.id)))
-        for project_id in ids:
-            self.enqueue(project_id)
+            waiting = list(db.scalars(select(Project.id).where(
+                Project.sync_status == "pending").order_by(Project.id)))
+        for project_id in waiting:
+            if len(self.pending) >= 32:
+                break
+            if project_id not in self.pending:
+                self.pending.add(project_id)
+                self.executor.submit(self._sync, project_id)
 
     def _sync(self, project_id):
         try:
@@ -73,13 +92,8 @@ class SyncManager:
         finally:
             with self.lock:
                 self.pending.discard(project_id)
-                closing = self.closing
-            if not closing:
-                with Session(self.engine) as db:
-                    waiting = list(db.scalars(select(Project.id).where(
-                        Project.sync_status == "pending").order_by(Project.id)))
-                for waiting_id in waiting:
-                    self.enqueue(waiting_id)
+                if not self.closing:
+                    self._fill_queue()
 
     def shutdown(self):
         with self.lock:

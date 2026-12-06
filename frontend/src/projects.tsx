@@ -93,6 +93,8 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   const [url, setUrl] = useState('');
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [bulkError, setBulkError] = useState('');
+  const bulkRequest = useRef(false);
   const [accountPreview, setAccountPreview] = useState<AccountPreview | null>(null);
   const [importResult, setImportResult] = useState<AccountImport | null>(null);
   const importing = useRef(false);
@@ -168,6 +170,15 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     }
     finally { importing.current = false; setBusy(false); }
   }
+  async function syncAll() {
+    if (busy || bulkRequest.current || projects.some(p => p.sync_status === 'pending' || p.sync_status === 'syncing')) return;
+    bulkRequest.current = true; setBusy(true); setBulkError('');
+    try {
+      const results = await request<Project[]>('projects/sync', { method: 'POST' });
+      results.forEach(update);
+    } catch (e) { setBulkError((e as Error).message); }
+    finally { bulkRequest.current = false; setBusy(false); }
+  }
   async function sync() {
     if (!project) return;
     setBusy(true); setActionError('');
@@ -217,7 +228,8 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     <GitHubBrowser projects={projects} onAdded={added} />
     </section>
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
-    {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
+    {bulkError && <p className="error-message" role="alert">{bulkError}</p>}
+    {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} onSync={() => void syncAll()} busy={busy} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
     <div className="project-toolbar"><button onClick={() => { setId(''); setNoteContext(null); }}>Volver a proyectos</button><h3>{project.name}</h3><BranchPicker key={String(project.id)} branches={[...primaryBranches, ...branches.filter(b => !primaryBranches.includes(b))]} selected={branch} disabled={active} onChange={setBranch} /><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
     <p className="project-url"><a href={project.repo_url} target="_blank" rel="noopener noreferrer">{project.repo_url}</a></p>
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
