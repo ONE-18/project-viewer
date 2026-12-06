@@ -33,7 +33,7 @@ def main():
             with urllib.request.urlopen("http://127.0.0.1:18999/api/projects") as response:
                 assert response.read() == b"[]"
             with sqlite3.connect(Path(directory) / "project-viewer.sqlite3") as db:
-                assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("0005",)
+                assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("0006",)
             assert (Path(directory) / "repos").is_dir()
             print("OK: UID 10001, frontend, API, SQLite, migraciones y volumen escribible")
         finally:

@@ -63,7 +63,7 @@ class Note(Base):
     __tablename__ = "notes"
     __table_args__ = (CheckConstraint(
         "(link_type IS NULL AND link_target IS NULL) OR "
-        "(link_type IN ('commit', 'branch', 'milestone') AND link_type IS NOT NULL "
+        "(link_type IN ('commit', 'branch', 'milestone', 'goal') AND link_type IS NOT NULL "
         "AND link_target IS NOT NULL)", name="ck_notes_link"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)

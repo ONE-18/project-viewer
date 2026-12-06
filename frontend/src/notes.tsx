@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import { request } from './projects';
 
-type Note = { id: number; project_id: number; title: string; content: string; created_at: string; updated_at: string; link_type: 'commit' | 'branch' | 'milestone' | null; link_target: string | null };
+type Note = { id: number; project_id: number; title: string; content: string; created_at: string; updated_at: string; link_type: 'commit' | 'branch' | 'milestone' | 'goal' | null; link_target: string | null };
 type Fields = Pick<Note, 'title' | 'content' | 'link_type' | 'link_target'>;
 type Milestone = { id: number; version: string };
 const empty: Fields = { title: '', content: '', link_type: null, link_target: null };
-const linkNames = { commit: 'Commit', branch: 'Rama', milestone: 'Hito' };
+const linkNames = { commit: 'Commit', branch: 'Rama', milestone: 'Hito', goal: 'Objetivo' };
 const date = (value: string) => new Date(value).toLocaleString('es');
 function Preview({ content }: { content: string }) {
   return <div className="note-markdown"><Markdown skipHtml components={{ img: ({ alt }) => <span className="notice">[Imagen bloqueada{alt ? `: ${alt}` : ''}]</span>, a: ({ href, children }) => href ? <a href={href} rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{content}</Markdown></div>;
@@ -26,6 +26,18 @@ export function Notes({ projectId }: { projectId: string | number }) {
   const [milestoneLoading, setMilestoneLoading] = useState(false);
   const [milestoneError, setMilestoneError] = useState('');
   const [milestoneRetry, setMilestoneRetry] = useState(0);
+  const [goals, setGoals] = useState<{ id: number; title: string }[]>([]);
+  const [goalError, setGoalError] = useState('');
+  const [goalRetry, setGoalRetry] = useState(0);
+  useEffect(() => {
+    if (!editing || fields.link_type !== 'goal') return;
+    const abort = new AbortController();
+    setGoalError('');
+    void request<{ id: number; title: string }[]>(`projects/${encodeURIComponent(projectId)}/goals`, { signal: abort.signal })
+      .then(next => { if (!abort.signal.aborted) setGoals(next); })
+      .catch(e => { if (!abort.signal.aborted) setGoalError(e.message); });
+    return () => abort.abort();
+  }, [projectId, editing, fields.link_type, goalRetry]);
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true); setError('');
@@ -76,13 +88,17 @@ export function Notes({ projectId }: { projectId: string | number }) {
       <fieldset disabled={busy}>
         <label>Título<input autoFocus required maxLength={200} value={fields.title} onChange={e => setFields({ ...fields, title: e.target.value })} /></label>
         <label>Contenido Markdown<textarea maxLength={100000} value={fields.content} onChange={e => setFields({ ...fields, content: e.target.value })} /></label>
-        <label>Tipo de enlace<select value={fields.link_type || ''} onChange={e => setFields({ ...fields, link_type: (e.target.value || null) as Note['link_type'], link_target: null })}><option value="">Sin enlace</option><option value="commit">Commit</option><option value="branch">Rama</option><option value="milestone">Hito</option></select></label>
+        <label>Tipo de enlace<select value={fields.link_type || ''} onChange={e => setFields({ ...fields, link_type: (e.target.value || null) as Note['link_type'], link_target: null })}><option value="">Sin enlace</option><option value="commit">Commit</option><option value="branch">Rama</option><option value="milestone">Hito</option><option value="goal">Objetivo</option></select></label>
         {fields.link_type === 'commit' && <label>SHA completo<input required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value })} placeholder="40 caracteres hexadecimales" /></label>}
         {fields.link_type === 'branch' && <label>Rama existente<input required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value })} /></label>}
         {fields.link_type === 'milestone' && <>
           {milestoneLoading && <p role="status">Cargando hitos…</p>}
           {milestoneError && <div role="alert"><p>{milestoneError}</p><button type="button" onClick={() => setMilestoneRetry(r => r + 1)}>Reintentar hitos</button></div>}
           <label>Hito<select aria-label="Hito" required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value || null })}><option value="">Selecciona un hito</option>{fields.link_target && !milestones.some(m => String(m.id) === fields.link_target) && <option value={fields.link_target}>{fields.link_target} (referencia conservada)</option>}{milestones.map(m => <option key={m.id} value={String(m.id)}>{m.version}</option>)}</select></label>
+        </>}
+        {fields.link_type === 'goal' && <>
+          {goalError && <div role="alert"><p>{goalError}</p><button type="button" onClick={() => setGoalRetry(r => r + 1)}>Reintentar objetivos</button></div>}
+          <label>Objetivo<select aria-label="Objetivo" required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value || null })}><option value="">Selecciona un objetivo</option>{fields.link_target && !goals.some(g => String(g.id) === fields.link_target) && <option value={fields.link_target}>{fields.link_target} (referencia conservada)</option>}{goals.map(g => <option key={g.id} value={String(g.id)}>{g.title}</option>)}</select></label>
         </>}
         <div className="planning-actions"><button type="submit">Guardar nota</button><button type="button" onClick={() => setEditing(null)}>Cancelar</button></div>
       </fieldset>

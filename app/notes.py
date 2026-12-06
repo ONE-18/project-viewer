@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Milestone, Note, Project
+from app.models import Goal, Milestone, Note, Project
 from app.git_service import BusyError, GitError
 from app.planning import PlanningLabel
 
@@ -17,7 +17,7 @@ class NoteCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: PlanningLabel
     content: str = Field(default="", max_length=100000)
-    link_type: Literal["commit", "branch", "milestone"] | None = None
+    link_type: Literal["commit", "branch", "milestone", "goal"] | None = None
     link_target: str | None = Field(default=None, min_length=1, max_length=255)
 
 
@@ -51,13 +51,15 @@ def notes_router(app, require_auth):
             return
         if kind is None or target is None:
             raise HTTPException(422, "Indica tipo y referencia del enlace")
-        if kind == "milestone":
+        if kind in {"milestone", "goal"}:
+            model = Milestone if kind == "milestone" else Goal
+            label = "Hito" if kind == "milestone" else "Objetivo"
             if not re.fullmatch(r"[1-9][0-9]{0,18}", target):
-                raise HTTPException(422, "Identificador de hito no válido")
-            if db.scalar(select(Milestone.id).where(
-                Milestone.id == int(target), Milestone.project_id == project_id
+                raise HTTPException(422, f"Identificador de {label.lower()} no válido")
+            if db.scalar(select(model.id).where(
+                model.id == int(target), model.project_id == project_id
             )) is None:
-                raise HTTPException(404, "Hito no encontrado")
+                raise HTTPException(404, f"{label} no encontrado")
             return
         if kind == "commit" and not re.fullmatch(r"[0-9a-f]{40}", target):
             raise HTTPException(422, "Usa el SHA completo de 40 caracteres")
