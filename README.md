@@ -60,6 +60,10 @@ Requisitos: Docker Engine y Docker Compose v2 o posterior.
 
 ```sh
 cd ~/Projects/project-viewer
+mkdir -p backups
+chmod 700 backups
+# Linux con ACL: permite al UID 10001 del contenedor acceder sin abrir a otros usuarios.
+setfacl -m u:10001:rwx,d:u:10001:rwx backups
 docker compose up -d --build
 curl --fail http://127.0.0.1:8080/api/health
 ```
@@ -92,8 +96,21 @@ Editar localmente `.env` y volver a ejecutar `docker compose up -d`:
 | COOKIE_SECURE | false | Usar true únicamente con HTTPS |
 | GITHUB_TOKEN | vacío | Token de solo lectura para repositorios privados |
 | SYNC_INTERVAL_SECONDS | 900 | Intervalo de sincronización; mínimo 10 segundos |
+| BACKUPS_PATH | ./backups | Carpeta del host montada en `/backups`; debe existir y permitir acceso al UID 10001 |
 
 El directorio interno de datos es `/data`. SQLite reside en `/data/project-viewer.sqlite3`; `/data/repos` almacena los repositorios bare, sin directorio de trabajo. Ambos están en el volumen nombrado `project_data` (Compose añade el prefijo de proyecto). El historial completo se descarga: vigilar el espacio disponible para repositorios grandes.
+
+### Exportación e importación en el servidor
+
+Abre «Copias de seguridad» en la cabecera. El panel está oculto inicialmente. «Exportar copia» guarda un JSON versionado en `/backups` y muestra únicamente el nombre del archivo: no se descarga al navegador. Incluye todos los proyectos, hitos, objetivos y notas (también las de commits), pero no sesiones, contraseñas, tokens ni repositorios Git clonados. Estas copias contienen datos privados sin cifrar: protege la carpeta, el acceso al servidor y las copias externas.
+
+Para importar una copia de otra instalación, un administrador debe colocar el archivo JSON en la carpeta del servidor montada como `/backups`, con permisos de lectura para UID 10001. No existe subida de archivos ni campo para rutas arbitrarias. Pulsa «Actualizar archivos», selecciona una copia, «Analizar importación», revisa los recuentos y confirma explícitamente. Cancelar no importa datos.
+
+La importación es aditiva: si la URL de un repositorio ya existe, se omite ese proyecto completo junto con sus hitos, objetivos y notas. No fusiona ni sobrescribe registros existentes. Los proyectos nuevos reciben identificadores locales nuevos, conservan las relaciones entre objetivos/hitos/notas y quedan pendientes de sincronización con GitHub. Las notas cuyo objetivo o hito ya no existe se conservan como notas generales, sin enlazarlas accidentalmente a un identificador ajeno. Una copia de hace tiempo no recuperará notas eliminadas de un proyecto que siga existiendo: este modo no es una restauración destructiva.
+
+Compose monta `${BACKUPS_PATH:-./backups}` en `/backups`, fuera del volumen de datos. No crea la carpeta automáticamente para evitar que Docker la deje propiedad de root. No uses permisos 777. Si no dispones de ACL, configura propietario/grupo o permisos equivalentes para UID 10001 antes de iniciar. Las exportaciones son privadas al usuario del contenedor; usa acceso administrativo local para trasladarlas entre servidores. No se publican como archivos estáticos ni se devuelve su contenido por la API.
+
+Las operaciones de copia usan la misma autenticación y protección de origen que el resto de la app. La lectura se restringe a archivos JSON regulares de `/backups`; se rechazan rutas externas, enlaces simbólicos y archivos demasiado grandes. El análisis valida el formato y las referencias antes de escribir; la confirmación caduca y deja de ser válida si cambia el archivo. La importación se realiza en una transacción, sin ejecutar instrucciones del archivo. Mantén contraseña o acceso de red restringido: sin autenticación cualquier cliente autorizado por la red puede iniciar estas operaciones.
 
 ### Repositorios públicos y privados
 

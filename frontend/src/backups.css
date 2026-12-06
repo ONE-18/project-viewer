@@ -1,0 +1,4 @@
+.backup-panel { min-width: 0; margin-bottom: 24px; overflow-wrap: anywhere; text-align: left; }
+.backup-select { display: grid; gap: 8px; margin: 16px 0; min-width: 0; }
+.backup-select select { width: 100%; min-width: 0; }
+.backup-panel section { margin-top: 20px; border-top: 1px solid var(--border); }

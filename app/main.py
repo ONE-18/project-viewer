@@ -18,6 +18,7 @@ from sqlalchemy import create_engine, delete, event, text
 from sqlalchemy.orm import Session
 
 from app.models import LoginSession
+from app.backups import backups_router
 from app.github import github_router
 from app.notes import notes_router
 from app.projects import project_router
@@ -30,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 @dataclass
 class Settings:
+    backups_dir: Path = field(default_factory=lambda: Path(os.getenv("BACKUPS_DIR", "/backups")))
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("DATA_DIR", "/data")))
     static_dir: Path = field(default_factory=lambda: ROOT / "frontend" / "dist")
     password_hash: str = field(default_factory=lambda: os.getenv("APP_PASSWORD_HASH", ""))
@@ -169,6 +171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(github_router(app, require_auth, settings.github_token))
     app.include_router(planning_router(app, require_auth))
     app.include_router(notes_router(app, require_auth))
+    app.include_router(backups_router(app, require_auth, settings.backups_dir))
 
     if settings.static_dir.is_dir():
         app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="frontend")

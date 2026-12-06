@@ -12,4 +12,5 @@ frontend/playwright-report/
 .env.*
 !.env.example
 data/
+backups/
 *.sqlite3*

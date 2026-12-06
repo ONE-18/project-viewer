@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
     && rm -rf /var/lib/apt/lists/* \
     && python -m venv /opt/venv \
     && useradd --uid 10001 --create-home app \
-    && mkdir /data && chown app:app /data
+    && mkdir /data /backups && chown app:app /data /backups
 WORKDIR /app
 COPY pyproject.toml requirements.lock ./
 RUN pip install --no-cache-dir -r requirements.lock

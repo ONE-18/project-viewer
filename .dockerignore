@@ -12,3 +12,4 @@ frontend/playwright-report
 .pytest_cache
 .ruff_cache
 data
+backups
