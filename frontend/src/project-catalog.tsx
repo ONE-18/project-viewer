@@ -7,7 +7,7 @@ type Preferences = {
   query: string;
   account: string;
   status: 'all' | Project['sync_status'];
-  sort: 'name_asc' | 'name_desc' | 'created_desc' | 'synced_desc';
+  sort: 'name_asc' | 'name_desc' | 'created_desc' | 'synced_desc' | 'repo_created_desc' | 'commit_desc';
 };
 const storageKey = 'project-viewer-catalog';
 const defaults: Preferences = { view: 'list', query: '', account: 'all', status: 'all', sort: 'name_asc' };
@@ -22,7 +22,7 @@ function restore(): Preferences {
       query: typeof saved.query === 'string' ? saved.query : '',
       account: typeof saved.account === 'string' && saved.account ? saved.account.toLowerCase() : 'all',
       status: ['all', 'pending', 'syncing', 'ready', 'error'].includes(String(saved.status)) ? saved.status as Preferences['status'] : 'all',
-      sort: ['name_asc', 'name_desc', 'created_desc', 'synced_desc'].includes(String(saved.sort)) ? saved.sort as Preferences['sort'] : 'name_asc',
+      sort: ['name_asc', 'name_desc', 'created_desc', 'synced_desc', 'repo_created_desc', 'commit_desc'].includes(String(saved.sort)) ? saved.sort as Preferences['sort'] : 'name_asc',
     };
   } catch { return { ...defaults }; }
 }
@@ -63,7 +63,7 @@ export function ProjectCatalog({ projects, onSelect }: { projects: Project[]; on
     const nameOrder = a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }) || String(a.id).localeCompare(String(b.id));
     if (sort === 'name_asc') return nameOrder;
     if (sort === 'name_desc') return -nameOrder;
-    const dateOf = (project: Project) => timestamp(sort === 'synced_desc' ? project.last_synced_at : (project as Project & { created_at?: string }).created_at);
+    const dateOf = (project: Project) => timestamp(sort === 'repo_created_desc' ? project.repo_created_at : sort === 'commit_desc' ? project.last_commit_at : sort === 'synced_desc' ? project.last_synced_at : project.created_at);
     const first = dateOf(a), second = dateOf(b);
     if (first === null) return second === null ? nameOrder : 1;
     if (second === null) return -1;
@@ -82,6 +82,7 @@ export function ProjectCatalog({ projects, onSelect }: { projects: Project[]; on
       </select></label>
       <label>Ordenar por<select value={sort} onChange={event => change('sort', event.target.value as Preferences['sort'])}>
         <option value="name_asc">Nombre: A–Z</option><option value="name_desc">Nombre: Z–A</option><option value="created_desc">Incorporación más reciente</option><option value="synced_desc">Sincronización más reciente</option>
+        <option value="repo_created_desc">Creación en GitHub más reciente</option><option value="commit_desc">Último commit más reciente</option>
       </select></label>
     </div>
     <div className="catalog-toolbar">
@@ -96,7 +97,7 @@ export function ProjectCatalog({ projects, onSelect }: { projects: Project[]; on
       {visible.map(project => <li key={project.id}><button type="button" className="catalog-project" aria-label={`Abrir proyecto ${project.name}`} onClick={() => onSelect(project)}>
         <span className="catalog-identity"><span className="catalog-account">{owner(project) || 'Cuenta no disponible'}</span><strong>{project.name}</strong></span>
         <span className={`catalog-status catalog-status-${project.sync_status}`}>{statuses[project.sync_status]}</span>
-        <span className="catalog-dates"><ProjectDate label="Incorporado" value={(project as Project & { created_at?: string }).created_at} missing="Fecha no disponible" /><ProjectDate label="Última sincronización" value={project.last_synced_at} missing="Sin fecha de sincronización" /></span>
+        <span className="catalog-dates"><ProjectDate label="Creado en GitHub" value={project.repo_created_at} missing="Fecha de creación no disponible" /><ProjectDate label="Último commit" value={project.last_commit_at} missing="Sin commits o pendiente de sincronizar" /><ProjectDate label="Incorporado" value={project.created_at} missing="Fecha no disponible" /><ProjectDate label="Última sincronización" value={project.last_synced_at} missing="Sin fecha de sincronización" /></span>
       </button></li>)}
     </ul>}
   </section>;

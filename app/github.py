@@ -1,5 +1,7 @@
 """Read-only account discovery; never follow redirects or return raw GitHub diagnostics."""
 import json
+from datetime import datetime, timezone
+from http.client import HTTPException as HTTPClientError
 import re
 import socket
 import threading
@@ -25,6 +27,32 @@ MAX_RESPONSE = 4 * 1024 * 1024
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def fetch_repository_created_at(url: str, token: str) -> datetime | None:
+    """Best-effort upstream creation date; failures never become sync diagnostics."""
+    try:
+        canonical = validate_github_url(url)
+        full_name = canonical.removeprefix("https://github.com/").removesuffix(".git")
+        request = Request("https://api.github.com/repos/" + full_name, headers={
+            **({"Authorization": "Bearer " + token} if token else {}),
+            "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10",
+            "User-Agent": "Project-Viewer/0.1",
+        })
+        with build_opener(NoRedirect()).open(request, timeout=15) as response:
+            raw = response.read(MAX_RESPONSE + 1)
+            if len(raw) > MAX_RESPONSE:
+                return None
+            record = json.loads(raw)
+            if not isinstance(record, dict) or not isinstance(record.get("created_at"), str):
+                return None
+            created = datetime.fromisoformat(record["created_at"])
+            return created.astimezone(timezone.utc) if created.tzinfo is not None else None
+    except HTTPError as exc:
+        exc.close()
+    except (URLError, OSError, HTTPClientError, ValueError, TypeError, OverflowError):
+        pass
+    return None
 
 
 def fetch_repositories(token, page, private_only, affiliation, account=None):

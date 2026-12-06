@@ -1,4 +1,5 @@
 import time
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
@@ -36,7 +37,8 @@ def test_project_creation_duplicate_sync_and_history_contract(tmp_path, monkeypa
 
     def sync(_self, project_id, url):
         calls.append((project_id, url))
-        return {"default_branch": "main"}
+        return {"default_branch": "main", "repo_created_at": datetime(2010, 1, 1, tzinfo=timezone.utc),
+                "last_commit_at": datetime(2020, 1, 1, tzinfo=timezone.utc)}
 
     monkeypatch.setattr(GitService, "sync", sync)
     monkeypatch.setattr(GitService, "graph", lambda _self, *_args: {
@@ -52,6 +54,9 @@ def test_project_creation_duplicate_sync_and_history_contract(tmp_path, monkeypa
         assert result["sync_status"] == "ready"
         assert result["default_branch"] == "main"
         assert result["last_synced_at"]
+        assert result["repo_created_at"] == "2010-01-01T00:00:00+00:00"
+        assert result["last_commit_at"] == "2020-01-01T00:00:00+00:00"
+        assert result["created_at"] != result["repo_created_at"]
         assert client.get("/api/projects").json() == [result]
         assert client.post("/api/projects", json={"url": result["repo_url"]}).status_code == 409
         assert client.get(f"/api/projects/{project_id}/graph").json()["branches"] == ["main"]
@@ -67,6 +72,20 @@ def test_project_creation_duplicate_sync_and_history_contract(tmp_path, monkeypa
     with TestClient(create_app(Settings(data_dir=tmp_path))) as client:
         assert wait_sync(client, project_id)["sync_status"] == "ready"
     assert len(calls) == 3
+
+
+def test_catalog_dates_serialize_nulls_and_convert_offsets_to_utc():
+    from app.models import Project
+    from app.projects import serialize
+
+    project = Project(name="repo", repo_url="https://github.com/owner/repo.git",
+                      created_at=datetime(2025, 1, 1))
+    assert serialize(project)["repo_created_at"] is None
+    assert serialize(project)["last_commit_at"] is None
+    project.repo_created_at = datetime(2010, 1, 1, 3, tzinfo=timezone(timedelta(hours=3)))
+    project.last_commit_at = datetime(2020, 1, 1, 3, tzinfo=timezone(timedelta(hours=3)))
+    assert serialize(project)["repo_created_at"] == datetime(2010, 1, 1, tzinfo=timezone.utc)
+    assert serialize(project)["last_commit_at"] == datetime(2020, 1, 1, tzinfo=timezone.utc)
 
 
 def test_repo_routes_require_password(tmp_path):

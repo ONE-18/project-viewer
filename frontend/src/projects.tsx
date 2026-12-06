@@ -5,7 +5,7 @@ import { GitHubBrowser } from './github-browser';
 import { ProjectCatalog } from './project-catalog';
 import { BranchPicker } from './branch-picker';
 
-export type Project = { created_at?: string; id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
+export type Project = { created_at?: string; repo_created_at?: string | null; last_commit_at?: string | null; id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
 type AccountPreview = { confirmation_id: string; account: string; total: number; to_add: number; already_added: number; private_count: number; repositories: { url: string; full_name: string; private: boolean; added: boolean }[] };
 type AccountImport = { created: number; skipped: number; projects: Project[] };
 type Commit = { sha: string; parents: string[]; author: string; email: string; date: string; message: string; refs: string[] };

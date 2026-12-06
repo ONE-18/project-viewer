@@ -62,6 +62,10 @@ class SyncManager:
                 with Session(self.engine) as db:
                     project = db.get(Project, project_id)
                     project.default_branch = result.get("default_branch")
+                    # Missing upstream metadata must not erase a previously known creation date.
+                    if result.get("repo_created_at") is not None:
+                        project.repo_created_at = result["repo_created_at"]
+                    project.last_commit_at = result.get("last_commit_at")
                     project.last_synced_at = datetime.now(timezone.utc)
                     project.sync_status = "ready"
                     project.sync_error = None

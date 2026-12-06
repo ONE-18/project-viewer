@@ -85,6 +85,28 @@ test('conserva búsqueda, filtros, orden y cuadrícula tras recargar y volver de
   await expect(page.getByRole('button', { name: 'Lista', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('ordena por creación en GitHub y último commit sin confundir incorporación ni sincronización', async ({ page }) => {
+  await page.route('**/api/projects', route => route.fulfill({ json: [
+    { ...projects[0], repo_created_at: '2020-01-01T10:00:00Z', last_commit_at: '2026-03-01T10:00:00Z' },
+    { ...projects[1], repo_created_at: '2010-01-01T10:00:00Z', last_commit_at: '2026-04-01T10:00:00Z' },
+    { ...projects[2], repo_created_at: null, last_commit_at: null },
+  ] }));
+  await page.goto('/');
+  for (const [label, expected] of [
+    ['Creación en GitHub más reciente', ['beta', 'alfa', 'gamma']],
+    ['Último commit más reciente', ['alfa', 'beta', 'gamma']],
+  ] as const) {
+    await page.getByLabel('Ordenar por').selectOption({ label });
+    expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(expected.map(name => `Abrir proyecto ${name}`));
+    await page.reload();
+    expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(expected.map(name => `Abrir proyecto ${name}`));
+  }
+  await expect(items(page).filter({ hasText: 'beta' }).locator('time[datetime="2020-01-01T10:00:00Z"]')).toBeVisible();
+  await expect(items(page).filter({ hasText: 'alfa' }).locator('time[datetime="2026-04-01T10:00:00Z"]')).toBeVisible();
+  await expect(items(page).filter({ hasText: 'gamma' })).toContainText('Fecha de creación no disponible');
+  await expect(items(page).filter({ hasText: 'gamma' })).toContainText('Sin commits o pendiente de sincronizar');
+});
+
 for (const saved of ['{broken', JSON.stringify({ view: 'table', query: 42, account: null, status: 'invalid', sort: 'invalid' })]) {
   test(`recupera preferencias corruptas ${saved}`, async ({ page }) => {
     await page.addInitScript(value => localStorage.setItem('project-viewer-catalog', value), saved);

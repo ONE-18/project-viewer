@@ -14,14 +14,21 @@ class ProjectBody(BaseModel):
 
 
 def serialize(project):
+    def utc(value):
+        if value is None:
+            return None
+        return (value.replace(tzinfo=timezone.utc) if value.tzinfo is None
+                else value.astimezone(timezone.utc))
+
     return {
         "id": project.id,
         "name": project.name,
         "repo_url": project.repo_url,
-        "created_at": project.created_at.replace(tzinfo=timezone.utc),
+        "created_at": utc(project.created_at),
+        "repo_created_at": utc(project.repo_created_at),
+        "last_commit_at": utc(project.last_commit_at),
         "default_branch": project.default_branch,
-        "last_synced_at": (project.last_synced_at.replace(tzinfo=timezone.utc)
-                           if project.last_synced_at else None),
+        "last_synced_at": utc(project.last_synced_at),
         "sync_status": project.sync_status,
         "sync_error": project.sync_error,
     }

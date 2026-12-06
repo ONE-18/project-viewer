@@ -1,6 +1,7 @@
 import io
 import json
 import urllib.error
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -84,3 +85,65 @@ def test_redirect_handler_never_forwards_credentials():
     from app.github import NoRedirect
 
     assert NoRedirect().redirect_request(None, None, 302, "redirect", {}, "https://evil.example") is None
+
+
+def test_repository_creation_metadata_is_bounded_authenticated_and_utc(monkeypatch):
+    from app import github
+
+    class Response(io.BytesIO):
+        def read(self, size=-1):
+            assert size == github.MAX_RESPONSE + 1
+            return super().read(size)
+
+    class Opener:
+        def open(self, request, timeout):
+            assert request.full_url == "https://api.github.com/repos/owner/repo"
+            assert request.get_header("Authorization") == "Bearer fake-test-token"
+            assert timeout == 15
+            return Response(b'{"created_at":"2012-01-02T03:04:05+02:00"}')
+
+    def opener(handler):
+        assert isinstance(handler, github.NoRedirect)
+        return Opener()
+
+    monkeypatch.setattr(github, "build_opener", opener)
+    assert github.fetch_repository_created_at("https://github.com/owner/repo.git", "fake-test-token") == (
+        datetime(2012, 1, 2, 1, 4, 5, tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("body", [b'{}', b'[]', b'not-json', b'{"created_at":null}',
+    b'{"created_at":"bad"}', b'{"created_at":"2020-01-01T00:00:00"}', b'\xff', b'x' * 33])
+def test_repository_creation_invalid_metadata_is_optional(monkeypatch, body):
+    from app import github
+
+    class Opener:
+        def open(self, request, timeout):
+            assert request.get_header("Authorization") is None
+            return io.BytesIO(body)
+
+    monkeypatch.setattr(github, "MAX_RESPONSE", 32)
+    monkeypatch.setattr(github, "build_opener", lambda *_: Opener())
+    assert github.fetch_repository_created_at("https://github.com/owner/repo", "") is None
+
+
+@pytest.mark.parametrize("failure", [302, 401, 403, 404, 429, 500, "timeout", "network", "incomplete"])
+def test_repository_creation_http_failure_is_optional(monkeypatch, failure):
+    from app import github
+
+    body = io.BytesIO(b"secret upstream body")
+
+    class Opener:
+        def open(self, request, timeout):
+            if failure == "timeout":
+                raise TimeoutError("secret token")
+            if failure == "network":
+                raise urllib.error.URLError("secret token")
+            if failure == "incomplete":
+                from http.client import IncompleteRead
+                raise IncompleteRead(b"secret token")
+            raise urllib.error.HTTPError(request.full_url, failure, "secret token", {}, body)
+
+    monkeypatch.setattr(github, "build_opener", lambda *_: Opener())
+    assert github.fetch_repository_created_at("https://github.com/owner/repo", "fake-test-token") is None
+    if isinstance(failure, int):
+        assert body.closed

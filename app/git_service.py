@@ -1,5 +1,6 @@
 """Bounded, bare Git access. Remote URLs never contain credentials."""
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import re
 import selectors
@@ -203,6 +204,9 @@ class GitService:
             return {**commit, "files": files, "files_truncated": i < len(names) - 1}
 
     def sync(self, project_id: int, url: str) -> dict:
+        # github uses URL validation from this module; defer to avoid an import cycle.
+        from app.github import fetch_repository_created_at
+
         url = validate_github_url(url)
         with self._locked(project_id) as path:
             self.repos_dir.mkdir(parents=True, exist_ok=True)
@@ -221,7 +225,12 @@ class GitService:
                 if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
                     default = line[len("ref: refs/heads/"):-len("\tHEAD")]
                     self._run(path, "symbolic-ref", "HEAD", f"refs/heads/{default}")
-            return {"default_branch": default}
+            timestamps = self._run(path, "log", "--format=%ct", "--branches", "--tags", "--")
+            latest = max((int(value) for value in timestamps.splitlines()), default=None)
+            return {"default_branch": default,
+                    "repo_created_at": fetch_repository_created_at(url, self._token),
+                    "last_commit_at": (datetime.fromtimestamp(latest, timezone.utc)
+                                       if latest is not None else None)}
 
 
 def validate_github_url(url: str) -> str:

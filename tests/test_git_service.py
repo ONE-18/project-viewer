@@ -1,5 +1,6 @@
 """Real Git integration tests; local transports are enabled only in this test module."""
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
 
@@ -7,13 +8,15 @@ import pytest
 
 import app.git_service as git_service
 from app.git_service import validate_github_url
+from app.github import fetch_repository_created_at as real_creation_metadata
 
 
-def git(repo, *args):
+def git(repo, *args, **dates):
     env = {"PATH": os.defpath, "HOME": str(repo.parent), "GIT_CONFIG_NOSYSTEM": "1",
            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "Test Author",
            "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test Author",
            "GIT_COMMITTER_EMAIL": "test@example.invalid"}
+    env.update(dates)
     return subprocess.check_output(["git", "-C", str(repo), *args], env=env).decode().strip()
 
 
@@ -30,6 +33,7 @@ def local_repo(tmp_path):
 
 @pytest.fixture
 def local_service(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.github.fetch_repository_created_at", lambda *_: None, raising=False)
     # Explicit test-only override: production validates GitHub and denies file transport.
     monkeypatch.setattr(git_service, "validate_github_url", lambda url: str(Path(url).resolve()))
     monkeypatch.setattr(git_service, "GIT_OPTIONS", [*git_service.GIT_OPTIONS,
@@ -41,7 +45,10 @@ def test_sync_creates_bare_repo_and_updates_and_prunes_refs(local_repo, local_se
     git(local_repo, "branch", "obsolete")
     git(local_repo, "tag", "light")
     git(local_repo, "tag", "-a", "annotated", "-m", "Version")
-    assert local_service.sync(1, str(local_repo)) == {"default_branch": "main"}
+    result = local_service.sync(1, str(local_repo))
+    assert result == {"default_branch": "main", "repo_created_at": None,
+                      "last_commit_at": datetime.fromtimestamp(
+                          int(git(local_repo, "log", "-1", "--format=%ct")), timezone.utc)}
     cached = local_service.repos_dir / "1.git"
     assert git(cached, "rev-parse", "--is-bare-repository") == "true"
     assert git(cached, "config", "remote.origin.url") == str(local_repo)
@@ -265,7 +272,8 @@ def test_empty_repository_and_invalid_ids(tmp_path, local_service):
     empty = tmp_path / "empty"
     empty.mkdir()
     git(empty, "init", "-b", "main")
-    assert local_service.sync(1, str(empty)) == {"default_branch": None}
+    assert local_service.sync(1, str(empty)) == {
+        "default_branch": None, "repo_created_at": None, "last_commit_at": None}
     assert local_service.graph(1) == {"commits": [], "branches": [], "tags": [],
                                       "truncated": False}
     for project_id in [0, -1, "../other", True]:
@@ -354,3 +362,59 @@ def test_canonical_github_url(url, expected):
 def test_rejects_unsafe_urls(url):
     with pytest.raises(ValueError):
         validate_github_url(url)
+
+
+def test_last_commit_uses_max_committer_date_across_all_branch_and_tag_history(local_repo, local_service):
+    tree = git(local_repo, "rev-parse", "HEAD^{tree}")
+    root = git(local_repo, "rev-parse", "HEAD")
+
+    def commit(parent, year):
+        return git(local_repo, "commit-tree", tree, "-p", parent, "-m", "Dated commit",
+                   GIT_AUTHOR_DATE="2099-01-01T00:00:00Z",
+                   GIT_COMMITTER_DATE=f"{year}-01-01T03:00:00+03:00")
+
+    ancestor = commit(root, 2040)
+    git(local_repo, "update-ref", "refs/heads/main", commit(ancestor, 2030))
+    git(local_repo, "update-ref", "refs/heads/side", commit(root, 2035))
+    git(local_repo, "tag", "only-tag", commit(root, 2045))
+    assert local_service.sync(1, str(local_repo))["last_commit_at"] == datetime(2045, 1, 1, tzinfo=timezone.utc)
+    git(local_repo, "tag", "-d", "only-tag")
+    assert local_service.sync(1, str(local_repo))["last_commit_at"] == datetime(2040, 1, 1, tzinfo=timezone.utc)
+    git(local_repo, "branch", "-f", "side", commit(root, 2050))
+    assert local_service.sync(1, str(local_repo))["last_commit_at"] == datetime(2050, 1, 1, tzinfo=timezone.utc)
+
+
+def test_sync_includes_upstream_creation_metadata_without_leaking_token(local_repo, local_service, monkeypatch):
+    created = datetime(2010, 1, 2, tzinfo=timezone.utc)
+    local_service._token = "fake-test-token"
+
+    def metadata(url, token):
+        assert url == str(local_repo)
+        assert token == "fake-test-token"
+        return created
+
+    monkeypatch.setattr("app.github.fetch_repository_created_at", metadata)
+    result = local_service.sync(1, str(local_repo))
+    assert result["repo_created_at"] == created
+    assert "fake-test-token" not in repr(result)
+
+
+def test_metadata_http_failure_does_not_fail_real_git_sync(local_repo, local_service, monkeypatch):
+    import io
+    from urllib.error import HTTPError
+    from app import github
+
+    seen = []
+
+    class Opener:
+        def open(self, request, timeout):
+            seen.append(request.full_url)
+            raise HTTPError(request.full_url, 403, "secret", {}, io.BytesIO(b"secret"))
+
+    monkeypatch.setattr(github, "build_opener", lambda *_: Opener())
+    monkeypatch.setattr(github, "fetch_repository_created_at",
+                        lambda _url, token: real_creation_metadata("https://github.com/owner/repo", token))
+    result = local_service.sync(1, str(local_repo))
+    assert result["repo_created_at"] is None
+    assert result["last_commit_at"] is not None
+    assert seen == ["https://api.github.com/repos/owner/repo"]
