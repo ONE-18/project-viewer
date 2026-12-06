@@ -52,6 +52,8 @@ En el catálogo, «Sincronizar todos» pone en cola todos los proyectos, tambié
 
 La barra de sincronización del catálogo muestra proyectos finalizados/total y porcentaje global, independientemente de los filtros, junto con correctos, errores y el repositorio en curso. Se actualiza con el sondeo existente y permanece al terminar. Un error cuenta como trabajo finalizado, no como sincronización correcta: el 100% puede indicar «Finalizada con errores». Es progreso por proyectos, no por bytes u objetos Git; al recargar se reconstruye desde los estados persistidos.
 
+La pestaña «Documento» reúne el proyecto en una única vista de lectura: hitos con descripción, fecha, tag y progreso; notas de cada hito; objetivos agrupados bajo su hito con estado, descripción, fecha y notas; objetivos sin hito y notas generales. Las notas de ramas aparecen en una sección adicional y las referencias a objetivos/hitos ya eliminados se conservan al final; las notas vinculadas a commits se excluyen. «Descargar Markdown» genera un único `.md` local, sin guardar duplicados en SQLite ni escribir en GitHub. «Actualizar documento» vuelve a cargar los datos; al entrar de nuevo se obtiene la versión actual. Funciona sin sincronización Git y reutiliza el Markdown seguro de las notas (sin HTML ejecutable ni imágenes remotas); el archivo exportado conserva el Markdown original. Si alguna consulta falla, se ofrece reintentar en lugar de mostrar o descargar un documento parcial. La edición permanece en las pestañas Objetivos, Hitos y Notas.
+
 Requisitos: Docker Engine y Docker Compose v2 o posterior.
 
 ```sh

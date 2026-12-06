@@ -3,8 +3,8 @@ import { request } from './projects';
 import type { NoteContext } from './notes';
 
 type Id = string | number;
-type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null };
-type Milestone = { id: Id; project_id: Id; version: string; description: string; target_date: string | null; tag_name: string | null; total_goals: number; completed_goals: number; progress: number };
+export type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null };
+export type Milestone = { id: Id; project_id: Id; version: string; description: string; target_date: string | null; tag_name: string | null; total_goals: number; completed_goals: number; progress: number };
 type GoalFields = Omit<Goal, 'id' | 'project_id'>;
 type MilestoneFields = Pick<Milestone, 'version' | 'description' | 'target_date' | 'tag_name'>;
 const emptyMilestone: MilestoneFields = { version: '', description: '', target_date: null, tag_name: null };

@@ -1,0 +1,10 @@
+.project-document { min-width: 0; }
+.project-document > article { max-width: 960px; margin: 20px auto; padding: clamp(16px, 4vw, 40px); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.project-document h1, .project-document h2, .project-document h3, .project-document h4, .project-document h5 { line-height: 1.3; }
+.project-document h1 { font-size: 1.8rem; }
+.project-document h2 { margin-top: 32px; padding-bottom: 10px; border-bottom: 1px solid var(--border); font-size: 1.4rem; }
+.project-document h4, .project-document h5 { font-size: 1rem; }
+.document-milestone + .document-milestone { margin-top: 28px; }
+.document-goal { padding-left: 16px; border-left: 3px solid var(--border); margin: 20px 0; }
+.document-note { margin: 16px 0; padding: 4px 0 4px 14px; border-left: 2px solid var(--accent); }
+.project-document pre { max-width: 100%; overflow-x: auto; }

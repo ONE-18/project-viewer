@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import { request } from './projects';
 
-type Note = { id: number; project_id: number; title: string; content: string; created_at: string; updated_at: string; link_type: 'commit' | 'branch' | 'milestone' | 'goal' | null; link_target: string | null };
+export type Note = { id: number; project_id: number; title: string; content: string; created_at: string; updated_at: string; link_type: 'commit' | 'branch' | 'milestone' | 'goal' | null; link_target: string | null };
 type Fields = Pick<Note, 'title' | 'content' | 'link_type' | 'link_target'>;
 export type NoteContext = { link_type: 'commit' | 'goal' | 'milestone'; link_target: string };
 type Milestone = { id: number; version: string };
 const empty: Fields = { title: '', content: '', link_type: null, link_target: null };
 const linkNames = { commit: 'Commit', branch: 'Rama', milestone: 'Hito', goal: 'Objetivo' };
 const date = (value: string) => new Date(value).toLocaleString('es');
-function Preview({ content }: { content: string }) {
+export function Preview({ content }: { content: string }) {
   return <div className="note-markdown"><Markdown skipHtml components={{ img: ({ alt }) => <span className="notice">[Imagen bloqueada{alt ? `: ${alt}` : ''}]</span>, a: ({ href, children }) => href ? <a href={href} rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{content}</Markdown></div>;
 }
 
