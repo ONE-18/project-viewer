@@ -27,8 +27,8 @@ export function ProjectDocument({ project }: { project: Project }) {
     }).catch(e => { if (!abort.signal.aborted) setError(e.message); });
     return () => abort.abort();
   }, [project.id, retry]);
-  if (error) return <div role="alert"><p>{error}</p><button onClick={() => setRetry(value => value + 1)}>Reintentar documento</button></div>;
-  if (!data) return <p role="status">Cargando documento…</p>;
+  if (error) return <div role="alert"><p>{error}</p><button onClick={() => setRetry(value => value + 1)}>Reintentar resumen</button></div>;
+  if (!data) return <p role="status">Cargando resumen…</p>;
   const { goals, milestones, notes } = data;
   const linked = (kind: Note['link_type'], id: string | number | null) => notes.filter(note => note.link_type === kind && sameId(note.link_target, id));
   const visibleGoals = goals.filter(goal => linked('goal', goal.id).length > 0);
@@ -69,8 +69,8 @@ export function ProjectDocument({ project }: { project: Project }) {
     anchor.href = url; anchor.download = `proyecto-${String(project.id).replace(/[^a-zA-Z0-9-]/g, '-')}.md`; anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return <section className="project-document"><div className="planning-actions"><h3>Documento del proyecto</h3><button onClick={download}>Descargar Markdown</button><button onClick={() => setRetry(value => value + 1)}>Actualizar documento</button></div><p className="notice">Vista de lectura. Solo muestra elementos con notas, excepto las vinculadas a commits. Conserva los hitos que contienen objetivos con notas. Edita el contenido desde Objetivos, Hitos o Notas.</p>
-    <article aria-label="Documento del proyecto"><h1>{project.name}</h1><p>{project.repo_url}</p>
+  return <section className="project-document"><div className="planning-actions"><h3>Resumen del proyecto</h3><button onClick={download}>Descargar Markdown</button><button onClick={() => setRetry(value => value + 1)}>Actualizar resumen</button></div><p className="notice">Vista de lectura. Solo muestra elementos con notas, excepto las vinculadas a commits. Conserva los hitos que contienen objetivos con notas. Edita el contenido desde Objetivos, Hitos o Notas.</p>
+    <article aria-label="Resumen del proyecto"><h1>{project.name}</h1><p>{project.repo_url}</p>
       {!notes.length && <p>No hay notas para mostrar.</p>}
       {visibleMilestones.length > 0 && <h2>Hitos</h2>}{visibleMilestones.map(m => <section className="document-milestone" aria-label={`Hito ${m.version}`} key={m.id}><h3>{m.version}</h3><p className="planning-description">{m.description}</p><p>Fecha objetivo: {m.target_date || 'Sin fecha'} · Tag: {m.tag_name || 'Sin tag'}</p><p>{m.completed_goals} de {m.total_goals} objetivos completados · {m.progress}%</p>{linked('milestone', m.id).map(noteView)}{visibleGoals.filter(goal => sameId(goal.milestone_id, m.id)).map(goalView)}</section>)}
       {unassigned.length > 0 && <section aria-label="Objetivos sin hito"><h2>Objetivos sin hito</h2>{unassigned.map(goalView)}</section>}

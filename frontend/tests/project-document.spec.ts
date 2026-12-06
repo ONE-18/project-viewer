@@ -22,8 +22,8 @@ test.beforeEach(async ({ page }) => {
 test('documento jerárquico completo sin notas de commits, exportable y sin escribir datos', async ({ page }) => {
   const writes: string[] = [];
   page.on('request', request => { if (request.method() !== 'GET') writes.push(request.url()); });
-  await page.getByRole('tab', { name: 'Documento', exact: true }).click();
-  const document = page.getByRole('article', { name: 'Documento del proyecto' });
+  await page.getByRole('tab', { name: 'Resumen', exact: true }).click();
+  const document = page.getByRole('article', { name: 'Resumen del proyecto' });
   await expect(document.getByRole('heading', { name: project.name, exact: true })).toBeVisible();
   const hit = document.getByRole('region', { name: 'Hito v1.0', exact: true });
   await expect(hit).toContainText('Descripción del hito');
@@ -56,12 +56,12 @@ test('documento jerárquico completo sin notas de commits, exportable y sin escr
 test('fallo de carga no ofrece documento parcial y permite reintentar', async ({ page }) => {
   let fail = true;
   await page.route('**/api/projects/1/goals', route => route.fulfill(fail ? { status: 500, json: { detail: 'Error de objetivos' } } : { json: goals }));
-  await page.getByRole('tab', { name: 'Documento', exact: true }).click();
+  await page.getByRole('tab', { name: 'Resumen', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Error de objetivos');
   await expect(page.getByRole('button', { name: 'Descargar Markdown' })).toHaveCount(0);
   fail = false;
-  await page.getByRole('button', { name: 'Reintentar documento' }).click();
-  await expect(page.getByRole('article', { name: 'Documento del proyecto' })).toContainText('Objetivo incluido');
+  await page.getByRole('button', { name: 'Reintentar resumen' }).click();
+  await expect(page.getByRole('article', { name: 'Resumen del proyecto' })).toContainText('Objetivo incluido');
 });
 
 test('documento vacío y Markdown seguro responsive en ambos temas', async ({ page }) => {
@@ -70,8 +70,8 @@ test('documento vacío y Markdown seguro responsive en ambos temas', async ({ pa
   await page.route('**/api/projects/1/notes', route => route.fulfill({ json: [{ ...notes[3], content: '<script>alert(1)</script>\n\n![remota](https://example.invalid/tracker)\n\n[enlace](javascript:alert(1))\n\n' + 'x'.repeat(300) }] }));
   const remote: string[] = [];
   page.on('request', request => { if (request.url().includes('example.invalid')) remote.push(request.url()); });
-  await page.getByRole('tab', { name: 'Documento', exact: true }).click();
-  const document = page.getByRole('article', { name: 'Documento del proyecto' });
+  await page.getByRole('tab', { name: 'Resumen', exact: true }).click();
+  const document = page.getByRole('article', { name: 'Resumen del proyecto' });
   await expect(document.getByRole('heading', { name: 'Hitos', exact: true })).toHaveCount(0);
   await expect(document.getByRole('region', { name: 'Objetivos sin hito', exact: true })).toHaveCount(0);
   await expect(document.locator('script, img, a[href^="javascript:"]')).toHaveCount(0);
@@ -89,8 +89,8 @@ test('omite elementos sin notas y secciones vacías en pantalla y Markdown conse
   await page.route('**/api/projects/1/milestones', route => route.fulfill({ json: [milestone, { ...milestone, id: 11, version: 'Hito sin notas' }, { ...milestone, id: 12, version: 'Hito con nota propia' }] }));
   await page.route('**/api/projects/1/goals', route => route.fulfill({ json: [...goals, { ...goals[0], id: 22, title: 'Objetivo sin notas' }, { ...goals[0], id: 23, milestone_id: 11, title: 'Objetivo de hito vacío' }] }));
   await page.route('**/api/projects/1/notes', route => route.fulfill({ json: [notes[1], note(8, 'Solo nota del hito', 'milestone', '12'), notes[4]] }));
-  await page.getByRole('tab', { name: 'Documento', exact: true }).click();
-  const document = page.getByRole('article', { name: 'Documento del proyecto' });
+  await page.getByRole('tab', { name: 'Resumen', exact: true }).click();
+  const document = page.getByRole('article', { name: 'Resumen del proyecto' });
   await expect(document.getByRole('region', { name: 'Hito v1.0', exact: true })).toContainText('Nota del objetivo');
   await expect(document.getByRole('region', { name: 'Hito Hito con nota propia', exact: true })).toContainText('Solo nota del hito');
   for (const name of ['Hito Hito sin notas', 'Objetivo Objetivo sin notas', 'Objetivo Objetivo de hito vacío', 'Objetivos sin hito', 'Notas generales', 'Notas de ramas', 'Referencias no disponibles']) {
@@ -109,8 +109,8 @@ test('omite elementos sin notas y secciones vacías en pantalla y Markdown conse
 
 test('sin notas relevantes muestra solo un aviso global sin secciones vacías', async ({ page }) => {
   await page.route('**/api/projects/1/notes', route => route.fulfill({ json: [notes[4]] }));
-  await page.getByRole('tab', { name: 'Documento', exact: true }).click();
-  const document = page.getByRole('article', { name: 'Documento del proyecto' });
+  await page.getByRole('tab', { name: 'Resumen', exact: true }).click();
+  const document = page.getByRole('article', { name: 'Resumen del proyecto' });
   await expect(document).toContainText('No hay notas para mostrar.');
   await expect(document.locator('h2, h3, h4, h5')).toHaveCount(0);
 });
