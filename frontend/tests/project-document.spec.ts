@@ -72,8 +72,8 @@ test('documento vacío y Markdown seguro responsive en ambos temas', async ({ pa
   page.on('request', request => { if (request.url().includes('example.invalid')) remote.push(request.url()); });
   await page.getByRole('tab', { name: 'Documento', exact: true }).click();
   const document = page.getByRole('article', { name: 'Documento del proyecto' });
-  await expect(document).toContainText('Sin hitos.');
-  await expect(document).toContainText('Sin objetivos sin hito.');
+  await expect(document.getByRole('heading', { name: 'Hitos', exact: true })).toHaveCount(0);
+  await expect(document.getByRole('region', { name: 'Objetivos sin hito', exact: true })).toHaveCount(0);
   await expect(document.locator('script, img, a[href^="javascript:"]')).toHaveCount(0);
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -83,4 +83,34 @@ test('documento vacío y Markdown seguro responsive en ambos temas', async ({ pa
     }
   }
   expect(remote).toEqual([]);
+});
+
+test('omite elementos sin notas y secciones vacías en pantalla y Markdown conservando hitos de objetivos con notas', async ({ page }) => {
+  await page.route('**/api/projects/1/milestones', route => route.fulfill({ json: [milestone, { ...milestone, id: 11, version: 'Hito sin notas' }, { ...milestone, id: 12, version: 'Hito con nota propia' }] }));
+  await page.route('**/api/projects/1/goals', route => route.fulfill({ json: [...goals, { ...goals[0], id: 22, title: 'Objetivo sin notas' }, { ...goals[0], id: 23, milestone_id: 11, title: 'Objetivo de hito vacío' }] }));
+  await page.route('**/api/projects/1/notes', route => route.fulfill({ json: [notes[1], note(8, 'Solo nota del hito', 'milestone', '12'), notes[4]] }));
+  await page.getByRole('tab', { name: 'Documento', exact: true }).click();
+  const document = page.getByRole('article', { name: 'Documento del proyecto' });
+  await expect(document.getByRole('region', { name: 'Hito v1.0', exact: true })).toContainText('Nota del objetivo');
+  await expect(document.getByRole('region', { name: 'Hito Hito con nota propia', exact: true })).toContainText('Solo nota del hito');
+  for (const name of ['Hito Hito sin notas', 'Objetivo Objetivo sin notas', 'Objetivo Objetivo de hito vacío', 'Objetivos sin hito', 'Notas generales', 'Notas de ramas', 'Referencias no disponibles']) {
+    await expect(document.getByRole('region', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(document).not.toContainText('Sin objetivos.');
+  const event = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar Markdown' }).click();
+  const stream = await (await event).createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(chunk);
+  const content = Buffer.concat(chunks).toString('utf8');
+  for (const text of ['### v1.0', 'Objetivo incluido', 'Nota del objetivo', 'Hito con nota propia', 'Solo nota del hito']) expect(content).toContain(text);
+  for (const text of ['Hito sin notas', 'Objetivo sin notas', 'Objetivo de hito vacío', 'Objetivo independiente', 'Objetivos sin hito', 'Notas generales', 'Sin objetivos.', 'Nota del commit excluida']) expect(content).not.toContain(text);
+});
+
+test('sin notas relevantes muestra solo un aviso global sin secciones vacías', async ({ page }) => {
+  await page.route('**/api/projects/1/notes', route => route.fulfill({ json: [notes[4]] }));
+  await page.getByRole('tab', { name: 'Documento', exact: true }).click();
+  const document = page.getByRole('article', { name: 'Documento del proyecto' });
+  await expect(document).toContainText('No hay notas para mostrar.');
+  await expect(document.locator('h2, h3, h4, h5')).toHaveCount(0);
 });
