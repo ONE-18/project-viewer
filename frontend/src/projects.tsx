@@ -193,6 +193,11 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     return () => abort.abort();
   }, [project?.id, sha]);
   const active = project?.sync_status === 'pending' || project?.sync_status === 'syncing';
+  const primaryBranches: string[] = branches.filter(b => b === 'main' || b === 'master').sort((a, b) => {
+    if (a === project?.default_branch) return -1;
+    if (b === project?.default_branch) return 1;
+    return a.localeCompare(b);
+  });
   return <>
     <section id="project-tools" aria-label="Añadir proyectos" hidden={!showTools}>
     <form className="add-project" onSubmit={event => void add(event)}><label htmlFor="repo-url">URL de GitHub</label><div><input id="repo-url" type="url" required placeholder="https://github.com/propietario/repositorio" value={url} onChange={event => { setUrl(event.target.value); setAccountPreview(null); setImportResult(null); setActionError(''); }} disabled={busy} /><button type="submit" disabled={busy}>Añadir proyecto</button></div></form>
@@ -210,7 +215,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     </section>
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
     {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
-    <div className="project-toolbar"><button onClick={() => { setId(''); setNoteContext(null); }}>Volver a proyectos</button><h3>{project.name}</h3><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{branches.map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
+    <div className="project-toolbar"><button onClick={() => { setId(''); setNoteContext(null); }}>Volver a proyectos</button><h3>{project.name}</h3><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}>{primaryBranches.map(b => <option key={b} value={b}>{b}</option>)}<option value="">Todas las ramas</option>{branches.filter(b => !primaryBranches.includes(b)).map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
     <p className="project-url"><a href={project.repo_url} target="_blank" rel="noopener noreferrer">{project.repo_url}</a></p>
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
     <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Objetivos'], ['milestones', 'Hitos'], ['notes', 'Notas']] as const).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => { setNoteContext(null); setTab(value); }}>{label}</button>)}</div>
