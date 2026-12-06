@@ -3,17 +3,21 @@ import json
 import re
 import socket
 import threading
+import secrets
+import time
 from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.git_service import validate_github_url
 from app.models import Project
+from app.projects import serialize
 
 MAX_RESPONSE = 4 * 1024 * 1024
 
@@ -23,11 +27,14 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch_repositories(token, page, private_only, affiliation):
+def fetch_repositories(token, page, private_only, affiliation, account=None):
     params = urlencode({"page": page, "per_page": 50, "visibility": "private" if private_only else "all",
                         "affiliation": affiliation, "sort": "full_name", "direction": "asc"})
-    request = Request("https://api.github.com/user/repos?" + params, headers={
-        "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+    endpoint = f"/users/{account}/repos" if account else "/user/repos"
+    if account:
+        params = urlencode({"page": page, "per_page": 50, "type": "owner", "sort": "full_name"})
+    request = Request("https://api.github.com" + endpoint + "?" + params, headers={
+        **({"Authorization": "Bearer " + token} if token else {}), "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2026-03-10", "User-Agent": "Project-Viewer/0.1",
     })
     try:
@@ -63,9 +70,92 @@ def fetch_repositories(token, page, private_only, affiliation):
         raise HTTPException(502, "No se pudo obtener una respuesta válida de GitHub.") from None
 
 
+def account_repositories(token, account):
+    result = {}
+    deadline = time.monotonic() + 120
+    sources = [account] + ([None] if token else [])
+    for source in sources:
+        for page in range(1, 101):
+            if time.monotonic() > deadline:
+                raise HTTPException(504, "La enumeración tardó demasiado; no se importó nada")
+            records, more = fetch_repositories(token, page, False,
+                "owner,collaborator,organization_member", source)
+            for record in records:
+                if record["full_name"].split("/")[0].lower() == account.lower():
+                    result[record["url"].lower()] = record
+            if not more:
+                break
+        else:
+            raise HTTPException(422, "La cuenta supera el límite de enumeración; no se importó nada")
+    return list(result.values())
+
+
+class AccountBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(max_length=500)
+
+
+class ConfirmationBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmation_id: str = Field(min_length=1, max_length=100)
+
+
 def github_router(app, require_auth, token):
     router = APIRouter(prefix="/api/github", dependencies=[Depends(require_auth)])
     lock = threading.Lock()
+    previews = {}
+
+    @router.post("/account-preview")
+    def account_preview(body: AccountBody):
+        match = re.fullmatch(r"https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/?", body.url)
+        if not match:
+            raise HTTPException(422, "Usa https://github.com/cuenta sin parámetros ni credenciales")
+        account = match[1]
+        if not lock.acquire(blocking=False):
+            raise HTTPException(429, "Ya hay una consulta en curso")
+        try:
+            now = time.monotonic()
+            for key in list(previews):
+                if previews[key][0] < now:
+                    del previews[key]
+            records = account_repositories(token, account)
+            with Session(app.state.engine) as db:
+                existing = {url.lower() for url in db.scalars(select(Project.repo_url))}
+            records = [{**r, "added": r["url"].lower() in existing} for r in records]
+            confirmation_id = secrets.token_urlsafe(32)
+            if len(previews) >= 8:
+                del previews[next(iter(previews))]
+            previews[confirmation_id] = (time.monotonic() + 600, records)
+            already = sum(r["added"] for r in records)
+            return {"confirmation_id": confirmation_id, "account": account, "total": len(records),
+                    "to_add": len(records) - already, "already_added": already,
+                    "private_count": sum(r["private"] for r in records), "repositories": records}
+        finally:
+            lock.release()
+
+    @router.post("/account-import")
+    def account_import(body: ConfirmationBody):
+        with lock:
+            preview = previews.pop(body.confirmation_id, None)
+            if preview is None or preview[0] < time.monotonic():
+                raise HTTPException(409, "Confirmación caducada o utilizada; vuelve a analizar la cuenta")
+            created = []
+            skipped = 0
+            with Session(app.state.engine) as db:
+                existing = {url.lower() for url in db.scalars(select(Project.repo_url))}
+                for repo in preview[1]:
+                    if repo["url"].lower() in existing:
+                        skipped += 1
+                        continue
+                    project = Project(name=repo["full_name"], repo_url=repo["url"], sync_status="pending")
+                    db.add(project)
+                    db.flush()
+                    created.append(serialize(project))
+                    existing.add(repo["url"].lower())
+                db.commit()
+            for project in created:
+                app.state.sync_manager.enqueue(project["id"])
+            return {"created": len(created), "skipped": skipped, "projects": created}
 
     @router.get("/repos")
     def repositories(page: int = Query(1, ge=1, le=100000), private_only: bool = True,

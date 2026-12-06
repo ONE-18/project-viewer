@@ -16,10 +16,11 @@ class SyncManager:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="git-sync")
         self.lock = threading.Lock()
         self.pending = set()
+        self.closing = False
 
     def enqueue(self, project_id: int) -> bool:
         with self.lock:
-            if project_id in self.pending or len(self.pending) >= 32:
+            if self.closing or project_id in self.pending or len(self.pending) >= 32:
                 return False
             self.pending.add(project_id)
             with Session(self.engine) as db:
@@ -68,6 +69,15 @@ class SyncManager:
         finally:
             with self.lock:
                 self.pending.discard(project_id)
+                closing = self.closing
+            if not closing:
+                with Session(self.engine) as db:
+                    waiting = list(db.scalars(select(Project.id).where(
+                        Project.sync_status == "pending").order_by(Project.id)))
+                for waiting_id in waiting:
+                    self.enqueue(waiting_id)
 
     def shutdown(self):
+        with self.lock:
+            self.closing = True
         self.executor.shutdown(wait=True, cancel_futures=True)
