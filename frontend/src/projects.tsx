@@ -77,7 +77,7 @@ function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: st
   </>;
 }
 
-export function Projects({ projects: initialProjects }: { projects: Project[] }) {
+export function Projects({ projects: initialProjects, showTools }: { projects: Project[]; showTools: boolean }) {
   const [projects, setProjects] = useState(initialProjects);
   const [id, setId] = useState(projects[0]?.id || '');
   const project = projects.find(p => String(p.id) === String(id)) || projects[0];
@@ -97,6 +97,10 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
   const [pollRetry, setPollRetry] = useState(0);
   const [branches, setBranches] = useState<string[]>([]);
   const [tab, setTab] = useState<'history' | 'goals' | 'milestones' | 'notes'>('history');
+  useEffect(() => {
+    if (showTools) document.getElementById('repo-url')?.focus();
+    else setAccountPreview(null);
+  }, [showTools]);
   function update(next: Project) {
     setProjects(previous => previous.some(p => p.id === next.id) ? previous.map(p => p.id === next.id ? next : p) : [...previous, next]);
   }
@@ -178,6 +182,7 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
   }, [project?.id, sha]);
   const active = project?.sync_status === 'pending' || project?.sync_status === 'syncing';
   return <>
+    <section id="project-tools" aria-label="Añadir proyectos" hidden={!showTools}>
     <form className="add-project" onSubmit={event => void add(event)}><label htmlFor="repo-url">URL de GitHub</label><div><input id="repo-url" type="url" required placeholder="https://github.com/propietario/repositorio" value={url} onChange={event => { setUrl(event.target.value); setAccountPreview(null); setImportResult(null); setActionError(''); }} disabled={busy} /><button type="submit" disabled={busy}>Añadir proyecto</button></div></form>
     {accountPreview && <section className="state-panel" aria-labelledby="account-import-heading">
       <h3 id="account-import-heading">Confirmar importación de cuenta</h3>
@@ -190,6 +195,7 @@ export function Projects({ projects: initialProjects }: { projects: Project[] })
     </section>}
     {importResult && <p role="status">Importación completada. Creados: {importResult.created} · Omitidos: {importResult.skipped}. Descargas en cola.</p>}
     <GitHubBrowser projects={projects} onAdded={added} />
+    </section>
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
     {!project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
     <div className="project-toolbar"><label>Proyecto<select aria-label="Proyecto" value={project.id} onChange={event => { setId(event.target.value); setBranch(''); setBranches([]); setGraph(null); setSha(''); setRetry(r => r + 1); }}>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Rama<select aria-label="Rama" value={branch} disabled={active} onChange={event => setBranch(event.target.value)}><option value="">Todas las ramas</option>{branches.map(b => <option key={b} value={b}>{b}</option>)}</select></label><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>

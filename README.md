@@ -77,6 +77,8 @@ El directorio interno de datos es `/data`. SQLite reside en `/data/project-viewe
 
 #### Explorar todos los repositorios de una cuenta
 
+El formulario de alta y «Explorar mi GitHub» están ocultos por defecto. Se abren con «Añadir proyectos» en la cabecera, junto al cambio de tema y cierre de sesión; el mismo botón vuelve a ocultarlos. Al abrir se enfoca la URL. La vista normal conserva solo el trabajo del proyecto; al recargar el panel vuelve a estar cerrado. La confirmación de importación pendiente se descarta al ocultarlo.
+
 También puedes pegar directamente `https://github.com/cuenta` en el formulario de alta. Al pulsar «Añadir proyecto» se analizan TODAS las páginas de repositorios de ese propietario, sin crear proyectos todavía. Aparece una confirmación con el listado, total, privados visibles, nuevos y ya añadidos. Solo «Confirmar importación» registra los nuevos y pone las descargas en cola; «Cancelar» no añade nada. Los duplicados se omiten. Una URL `https://github.com/cuenta/repositorio` mantiene el alta individual.
 
 Se combinan los repositorios públicos de la cuenta indicada con los privados de ese mismo propietario accesibles al token. No se importan repositorios de otros propietarios por ser colaborador. Sin token solo se ven públicos; ningún token permite descubrir privados sin autorización. Una cuenta puede ser de usuario u organización. Si falla una página, no se ofrece una importación parcial. Para limitar recursos se enumeran como máximo 100 páginas por fuente (50 por página), con presupuesto de 120 segundos más la petición en curso; al alcanzar un límite se aborta sin crear proyectos.

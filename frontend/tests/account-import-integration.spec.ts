@@ -10,6 +10,7 @@ test('importa cuenta real solo tras confirmar y omite duplicados', async ({ page
   const before = await (await request.get('/api/projects')).json();
   expect(before).toEqual([]);
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByLabel('URL de GitHub', { exact: true }).fill(account);
   await page.getByRole('button', { name: 'Añadir proyecto', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Confirmar importación de cuenta' });

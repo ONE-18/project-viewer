@@ -18,6 +18,7 @@ test('descubre sin importar, pagina y filtra alcance, privacidad y nombre solo e
     return r.fulfill({ json: { repositories: [{ ...repo, full_name: current === 1 ? repo.full_name : 'cuenta/segundo' }], page: current, has_more: current === 1 } });
   });
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   expect(queries).toHaveLength(0);
   await page.getByRole('button', { name: 'Explorar mi GitHub' }).click();
   const panel = page.getByRole('region', { name: 'Repositorios de GitHub' });
@@ -51,6 +52,7 @@ test('token no configurado 409 y error de red permiten reintentar sin datos fict
     return r.fulfill({ json: { repositories: [], page: 1, has_more: false } });
   });
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByRole('button', { name: 'Explorar mi GitHub' }).click();
   const panel = page.getByRole('region', { name: 'Repositorios de GitHub' });
   await expect(panel.getByRole('alert')).toContainText('Token de GitHub no configurado');
@@ -75,6 +77,7 @@ test('añade solo el seleccionado, selecciona el proyecto y activa el sondeo; ad
   await page.route('**/api/projects/5', r => { reads++; return r.fulfill({ json: { ...project, sync_status: 'ready' } }); });
   await page.route('**/api/projects/5/graph?*', r => r.fulfill({ json: { commits: [], branches: ['main'], tags: [], truncated: false } }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByRole('button', { name: 'Explorar mi GitHub' }).click();
   const panel = page.getByRole('region', { name: 'Repositorios de GitHub' });
   await expect(panel.getByRole('listitem').filter({ hasText: 'cuenta/existente' }).getByRole('button', { name: 'Ya añadido' })).toBeDisabled();
@@ -93,6 +96,7 @@ test('un duplicado 409 muestra ya añadido sin reintentar importar', async ({ pa
   await page.route('**/api/github/repos?*', r => r.fulfill({ json: { repositories: [repo], page: 1, has_more: false } }));
   await page.route('**/api/projects', r => r.fulfill(r.request().method() === 'POST' ? { status: 409, json: { detail: 'El repositorio ya está añadido.' } } : { json: [] }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByRole('button', { name: 'Explorar mi GitHub' }).click();
   const panel = page.getByRole('region', { name: 'Repositorios de GitHub' });
   await panel.getByRole('button', { name: 'Añadir', exact: true }).click();
@@ -105,6 +109,7 @@ test('panel móvil no desborda con nombres largos y conserva controles accesible
   await setup(page);
   await page.route('**/api/github/repos?*', r => r.fulfill({ json: { repositories: [{ ...repo, full_name: `cuenta/${'repositorio'.repeat(20)}`, archived: true }], page: 1, has_more: false } }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByRole('button', { name: 'Explorar mi GitHub' }).click();
   const panel = page.getByRole('region', { name: 'Repositorios de GitHub' });
   await expect(panel.getByText(/Archivado/)).toBeVisible();

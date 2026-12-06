@@ -22,6 +22,7 @@ test('alta valida GitHub HTTPS y sondea pending/syncing antes de cargar el grafo
     return route.fulfill({ json: { ...project, sync_status: reads > 1 ? 'ready' : 'syncing' } });
   });
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByLabel('URL de GitHub').fill('https://github.com.evil.test/equipo/repo');
   await page.getByRole('button', { name: 'Añadir proyecto', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('https://github.com/');
@@ -41,6 +42,7 @@ test('sincroniza manualmente, muestra error y permite reintentar', async ({ page
   });
   await page.route('**/api/projects/p1', route => route.fulfill({ json: attempts === 1 ? { ...project, sync_status: 'error', sync_error: 'GitHub no disponible' } : project }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible();
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('GitHub no disponible');
@@ -56,6 +58,7 @@ test('un 409 del grafo espera al proyecto y vuelve a cargar sin estado vacío', 
   });
   await page.route('**/api/projects/p1', route => route.fulfill({ json: project }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible({ timeout: 10000 });
   expect(graphs).toBe(2);
   await expect(page.getByText('Todavía no hay proyectos')).toHaveCount(0);

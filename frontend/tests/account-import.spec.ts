@@ -36,6 +36,7 @@ test('solo la confirmación explícita incorpora todos, selecciona el primero y 
   });
   await page.route('**/api/projects/*/graph?*', r => r.fulfill({ json: { commits: [], branches: [], tags: [], truncated: false } }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await analyze(page, 'https://github.com/cuenta');
   const panel = page.getByRole('region', { name: panelName });
   await expect(panel).toBeVisible();
@@ -54,6 +55,7 @@ test('rechaza credenciales, puertos incluso 443, query y fragment sin solicitude
   const posts: string[] = [];
   page.on('request', r => { if (r.method() === 'POST') posts.push(r.url()); });
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   for (const url of ['https://user:pass@github.com/cuenta', 'https://github.com:443/cuenta', 'https://github.com:8443/cuenta', 'https://github.com/cuenta?q=1', 'https://github.com/cuenta?', 'https://github.com/cuenta#repo', 'https://github.com/cuenta#', 'https://github.com.evil.test/cuenta']) {
     await analyze(page, url);
     await expect(page.getByRole('alert')).toContainText('Introduce una URL');
@@ -66,6 +68,7 @@ test('409 de confirmación caducada elimina preview y pide volver a analizar sin
   await page.route('**/api/github/account-preview', r => r.fulfill({ json: preview }));
   await page.route('**/api/github/account-import', r => r.fulfill({ status: 409, json: { detail: 'Confirmation expired' } }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await analyze(page);
   await page.getByRole('button', { name: 'Confirmar importación', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText(/volver a analizar/i);
@@ -81,6 +84,7 @@ test('editar la URL invalida la confirmación anterior', async ({ page }) => {
   page.on('request', r => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname); });
   await page.route('**/api/github/account-preview', r => r.fulfill({ json: preview }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await analyze(page);
   await expect(page.getByRole('region', { name: panelName })).toBeVisible();
   await page.getByLabel('URL de GitHub').fill('https://github.com/otra');
@@ -97,6 +101,7 @@ test('bloquea doble envío del análisis y no permite confirmar si no hay nuevos
     return r.fulfill({ json: { ...preview, to_add: 0, already_added: 3 } });
   });
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByLabel('URL de GitHub').fill('https://github.com/cuenta');
   await page.getByRole('button', { name: 'Añadir proyecto', exact: true }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
   await expect(page.getByRole('button', { name: 'Confirmar importación', exact: true })).toBeDisabled();
@@ -108,6 +113,7 @@ test('error al volver a analizar no deja una confirmación antigua utilizable', 
   let previews = 0;
   await page.route('**/api/github/account-preview', r => r.fulfill(++previews === 1 ? { json: preview } : { status: 502, json: { detail: 'GitHub no disponible' } }));
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await analyze(page);
   await expect(page.getByRole('region', { name: panelName })).toBeVisible();
   await page.getByRole('button', { name: 'Añadir proyecto', exact: true }).click();
@@ -126,6 +132,7 @@ test('analiza una cuenta con slash sin importar y cancelar no cambia proyectos',
     return r.fulfill({ json: preview });
   });
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await analyze(page);
   const panel = page.getByRole('region', { name: panelName });
   await expect(panel).toBeVisible();

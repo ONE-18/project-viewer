@@ -16,9 +16,9 @@ test('muestra el dashboard vacío real, sin proyectos de ejemplo', async ({ page
   await expect(page.getByRole('heading', { name: 'Project Viewer', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tus proyectos' })).toBeVisible();
   await expect(page.getByText('Todavía no hay proyectos')).toBeVisible();
-  await expect(page.getByLabel('URL de GitHub')).toBeVisible();
+  await expect(page.getByLabel('URL de GitHub')).toBeHidden();
   expect(await (await projects).json()).toEqual([]);
-  await expect(page.getByRole('button', { name: 'Añadir proyecto' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true })).toBeVisible();
 });
 
 test('permite alternar el tema y lo conserva tras recargar', async ({ page }) => {

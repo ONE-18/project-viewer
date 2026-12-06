@@ -20,6 +20,7 @@ function App() {
   const [authError, setAuthError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [showProjectTools, setShowProjectTools] = useState(false);
 
   async function login(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,6 +45,7 @@ function App() {
   }
 
   async function logout() {
+    setShowProjectTools(false);
     setSubmitting(true);
     setAuthError('');
     try {
@@ -91,7 +93,7 @@ function App() {
     <div className="app-shell">
       <header className="site-header">
         <div className="brand"><span className="brand-mark" aria-hidden="true">P</span><h1>Project Viewer</h1></div>
-        <div className="header-actions"><span className="personal-label">ESPACIO PERSONAL</span><button onClick={toggleTheme} aria-label={`Activar tema ${theme === 'dark' ? 'claro' : 'oscuro'}`}><span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span> Tema {theme === 'dark' ? 'claro' : 'oscuro'}</button>{session?.auth_required && session.authenticated && <button onClick={() => void logout()} disabled={submitting}>Cerrar sesión</button>}</div>
+        <div className="header-actions"><span className="personal-label">ESPACIO PERSONAL</span>{session?.authenticated && !loading && !error && <button aria-expanded={showProjectTools} aria-controls="project-tools" onClick={() => setShowProjectTools(value => !value)}>Añadir proyectos</button>}<button onClick={toggleTheme} aria-label={`Activar tema ${theme === 'dark' ? 'claro' : 'oscuro'}`}><span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span> Tema {theme === 'dark' ? 'claro' : 'oscuro'}</button>{session?.auth_required && session.authenticated && <button onClick={() => void logout()} disabled={submitting}>Cerrar sesión</button>}</div>
       </header>
       <main id="main">
         {authError && (!session?.auth_required || session.authenticated) && <p className="error-message" role="alert">{authError}</p>}
@@ -99,7 +101,7 @@ function App() {
         <div className="page-intro"><p className="eyebrow">TU ESPACIO DE TRABAJO</p><h2>Tus proyectos</h2><p>Una mirada clara a lo que estás construyendo.</p></div>
         {loading ? <div className="state-panel" role="status">Cargando tu espacio…</div>
           : error ? <div className="state-panel" role="alert"><h3>No se ha podido cargar</h3><p>{error}</p><button onClick={() => void load()}>Reintentar</button></div>
-            : session && <Projects projects={projects} />}
+            : session && <Projects projects={projects} showTools={showProjectTools} />}
         </>}
       </main>
       <footer>Project Viewer <span aria-hidden="true">·</span> Un espacio para tus ideas.</footer>

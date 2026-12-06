@@ -5,6 +5,7 @@ test('alta y sincronización GitHub reales desde el navegador', async ({ page })
   test.skip(process.env.PLAYWRIGHT_LIVE_CREATE !== '1', 'Requiere contenedor desechable explícito');
   test.setTimeout(180_000);
   await page.goto('/');
+  await page.getByRole('banner').getByRole('button', { name: 'Añadir proyectos', exact: true }).click();
   await page.getByLabel('URL de GitHub', { exact: true }).fill('https://github.com/pallets/markupsafe');
   await page.getByRole('button', { name: 'Añadir proyecto', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible({ timeout: 150_000 });
