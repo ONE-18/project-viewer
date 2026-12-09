@@ -71,6 +71,27 @@ for (const [head, expected] of [['ccccccc', 1], ['outside', 0], ['bbbbbbb', 0], 
   });
 }
 
+for (const suffix of ['', '.git']) {
+  test(`enlace GitHub del commit seleccionado con URL ${suffix || 'sin sufijo'}`, async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/projects', r => r.fulfill({ json: [{ ...project, repo_url: project.repo_url + suffix }] }));
+    for (const [short, full] of [['aaaaaaa', 'a'.repeat(40)], ['ccccccc', 'c'.repeat(40)]]) {
+      await page.route(`**/api/projects/p1/commits/${short}`, r => r.fulfill({ json: { ...graph.commits[0], sha: full, files: [], files_truncated: false } }));
+    }
+    await page.goto('/');
+    await openFirstProject(page);
+    const detail = page.getByRole('region', { name: 'Detalle del commit' });
+    await expect(detail.getByRole('link', { name: 'Ver commit en GitHub' })).toHaveCount(0);
+    for (const [short, full] of [['aaaaaaa', 'a'.repeat(40)], ['ccccccc', 'c'.repeat(40)]]) {
+      await page.getByRole('button', { name: new RegExp(short) }).click();
+      const link = detail.getByRole('link', { name: 'Ver commit en GitHub' });
+      await expect(link).toHaveAttribute('href', `https://github.com/equipo/repo/commit/${full}`);
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+  });
+}
+
 async function setup(page: Page) {
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project] }));
