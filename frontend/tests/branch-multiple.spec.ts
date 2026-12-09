@@ -10,7 +10,7 @@ test('selecciona varias ramas y vuelve al historial completo', async ({ page }) 
   });
   await page.goto('/');
   await page.setViewportSize({ width: 320, height: 850 });
-  await page.getByRole('button', { name: 'Abrir proyecto repo', exact: true }).click();
+  await page.getByRole('link', { name: 'Abrir proyecto repo', exact: true }).click();
   const selector = page.getByRole('button', { name: 'Rama', exact: true });
   await expect(selector).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('checkbox', { name: 'main', exact: true })).toBeHidden();

@@ -6,7 +6,7 @@ for (const primary of ['main', 'master']) {
     await page.route('**/api/projects', r => r.fulfill({ json: [{ id: 1, name: 'repo', repo_url: 'https://github.com/a/b', default_branch: primary, sync_status: 'ready' }] }));
     await page.route('**/api/projects/1/graph?*', r => r.fulfill({ json: { commits: [], branches: ['develop', 'feature/test', primary], tags: [], truncated: false } }));
     await page.goto('/');
-    await page.getByRole('button', { name: 'Abrir proyecto repo', exact: true }).click();
+    await page.getByRole('link', { name: 'Abrir proyecto repo', exact: true }).click();
     const selector = page.getByRole('button', { name: 'Rama', exact: true });
     await selector.click();
     const options = page.getByRole('group', { name: 'Seleccionar ramas' }).locator('label');

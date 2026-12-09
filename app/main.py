@@ -203,5 +203,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(backups_router(app, require_auth, settings.backups_dir))
 
     if settings.static_dir.is_dir():
-        app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="frontend")
+        class ProjectStaticFiles(StaticFiles):
+            async def get_response(self, path, scope):
+                # Only this UI namespace gets the SPA shell, including invalid names.
+                if scope["path"] == "/projects" or scope["path"].startswith("/projects/"):
+                    return await super().get_response("index.html", scope)
+                return await super().get_response(path, scope)
+
+        app.mount("/", ProjectStaticFiles(directory=settings.static_dir, html=True), name="frontend")
     return app

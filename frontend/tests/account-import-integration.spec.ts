@@ -26,5 +26,5 @@ test('importa cuenta real solo tras confirmar y omite duplicados', async ({ page
   await expect(page.getByRole('status').filter({ hasText: `Creados: ${total}` })).toBeVisible();
   expect((await (await request.get('/api/projects')).json()).length).toBe(total);
   await page.getByRole('button', { name: 'Volver a proyectos', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Abrir proyecto / })).toHaveCount(total);
+  await expect(page.getByRole('link', { name: /^Abrir proyecto / })).toHaveCount(total);
 });

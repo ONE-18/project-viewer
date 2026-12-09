@@ -29,7 +29,6 @@ test('el ID persistente identifica objetivos con el mismo título en lista y Kan
     }
   }
   await page.reload();
-  await openFirstProject(page);
   await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
   await expect(page.getByText('Objetivo #37', { exact: true })).toBeVisible();
   await expect(page.getByText('Objetivo #142', { exact: true })).toBeVisible();

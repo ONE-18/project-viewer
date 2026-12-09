@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Planning } from './planning';
 import { Notes, type NoteContext } from './notes';
 import { GitHubBrowser } from './github-browser';
@@ -97,8 +97,29 @@ function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: st
 
 export function Projects({ projects: initialProjects, showTools }: { projects: Project[]; showTools: boolean }) {
   const [projects, setProjects] = useState(initialProjects);
-  const [id, setId] = useState<string | number>('');
-  const project = projects.find(p => String(p.id) === String(id));
+  const [path, setPath] = useState(window.location.pathname);
+  useEffect(() => {
+    const changed = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', changed);
+    return () => window.removeEventListener('popstate', changed);
+  }, []);
+  function navigate(next: string) {
+    if (window.location.pathname !== next) window.history.pushState(null, '', next);
+    setPath(next);
+  }
+  let routeError = '';
+  let name: string | null = null;
+  if (path !== '/') {
+    try {
+      const match = /^\/projects\/([^/]+)$/.exec(path);
+      if (!match) throw new Error();
+      name = decodeURIComponent(match[1]);
+      if (!name || /[\u0000-\u001f\u007f]/.test(name)) throw new Error();
+    } catch { routeError = 'Nombre de proyecto o URL no válido.'; }
+  }
+  const matches = name === null ? [] : projects.filter(p => p.name === name);
+  if (!routeError && name !== null && matches.length !== 1) routeError = matches.length > 1 ? 'Nombre de proyecto ambiguo: hay varios proyectos con ese nombre.' : 'No se ha encontrado el proyecto.';
+  const project = !routeError && matches.length === 1 ? matches[0] : undefined;
   const [branch, setBranch] = useState<string[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [error, setError] = useState('');
@@ -118,7 +139,10 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   const [branches, setBranches] = useState<string[]>([]);
   const [tab, setTab] = useState<'history' | 'goals' | 'milestones' | 'notes' | 'document'>('history');
   const [noteContext, setNoteContext] = useState<(NoteContext & { projectId: string | number }) | null>(null);
-  useEffect(() => { setNoteContext(null); }, [project?.id]);
+  useLayoutEffect(() => {
+    setNoteContext(null); setBranch(previous => previous.length ? [] : previous); setBranches([]); setGraph(null);
+    setSha(''); setDetail(null); setError(''); setDetailError(''); setTab('history');
+  }, [path, project?.id]);
   function addContextNote(context: NoteContext) {
     if (!project) return;
     setNoteContext({ ...context, projectId: project.id });
@@ -132,11 +156,10 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     setProjects(previous => previous.some(p => p.id === next.id) ? previous.map(p => p.id === next.id ? next : p) : [...previous, next]);
   }
   function added(next: Project) {
-    update(next); setId(next.id); setBranch([]); setBranches([]); setGraph(null); setSha(''); setDetail(null); setActionError('');
+    update(next); navigate(`/projects/${encodeURIComponent(next.name)}`); setActionError('');
   }
   function openProject(next: Project) {
-    setId(next.id); setBranch([]); setBranches([]); setGraph(null); setSha('');
-    setDetail(null); setNoteContext(null); setTab('history'); setRetry(r => r + 1);
+    navigate(`/projects/${encodeURIComponent(next.name)}`);
   }
   useEffect(() => {
     const pending = projects.filter(p => p.sync_status === 'pending' || p.sync_status === 'syncing');
@@ -245,8 +268,9 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     </section>
     {actionError && <p className="error-message" role="alert">{actionError}</p>}
     {bulkError && <p className="error-message" role="alert">{bulkError}</p>}
+    {routeError && <div role="alert"><p>{routeError}</p><button onClick={() => navigate('/')}>Volver a proyectos</button></div>}
     {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} onSync={() => void syncAll()} busy={busy} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
-    <div className="project-toolbar"><button onClick={() => { setId(''); setNoteContext(null); }}>Volver a proyectos</button><h3>{project.name}</h3><BranchPicker key={String(project.id)} branches={[...primaryBranches, ...branches.filter(b => !primaryBranches.includes(b))]} selected={branch} disabled={active} onChange={setBranch} /><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
+    <div className="project-toolbar"><button onClick={() => navigate('/')}>Volver a proyectos</button><h3>{project.name}</h3><BranchPicker key={String(project.id)} branches={[...primaryBranches, ...branches.filter(b => !primaryBranches.includes(b))]} selected={branch} disabled={active} onChange={setBranch} /><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></div>
     <p className="project-url"><a href={project.repo_url} target="_blank" rel="noopener noreferrer">{project.repo_url}</a></p>
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
     <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Objetivos'], ['milestones', 'Hitos'], ['notes', 'Notas'], ['document', 'Resumen']] as const).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => { setNoteContext(null); setTab(value); }}>{label}</button>)}</div>

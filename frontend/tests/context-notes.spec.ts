@@ -9,7 +9,7 @@ for (const origin of ['commit', 'goal', 'milestone'] as const) {
     const goals = [{ id: 7, title: 'Objetivo de prueba', description: '', status: 'pending', target_date: null, milestone_id: null }];
     const milestones = [{ id: 8, version: 'v1', description: '', target_date: null, tag_name: null, progress: 0, total_goals: 0, completed_goals: 0 }];
     await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
-    await page.route('**/api/projects', r => r.fulfill({ json: [project, { ...project, id: 2 }] }));
+    await page.route('**/api/projects', r => r.fulfill({ json: [project, { ...project, id: 2, name: 'segundo' }] }));
     await page.route('**/api/projects/*/graph?*', r => r.fulfill({ json: { commits: [commit], branches: ['main'], tags: [], truncated: false } }));
     await page.route('**/api/projects/1/commits/*', r => r.fulfill({ json: { ...commit, files: [], files_truncated: false } }));
     await page.route('**/api/projects/*/goals', r => r.fulfill({ json: goals }));

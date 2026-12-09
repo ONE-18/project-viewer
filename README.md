@@ -31,6 +31,10 @@ uv run --no-sync ruff check app tests migrations
 # ejecutar tests/graph.spec.ts con la versión Playwright del package-lock.json.
 ```
 
+## Enlaces a proyectos
+
+El catálogo está en `/`. Cada proyecto usa `/projects/{nombre}` con el nombre persistido exacto codificado mediante `encodeURIComponent` (sin slug ni ID). Los enlaces admiten nueva pestaña, recarga y Atrás/Adelante; iniciar sesión conserva el destino. Un nombre inexistente, inválido o duplicado muestra un error y permite volver al catálogo, nunca selecciona otro proyecto. Renombrar invalida el enlace anterior. Las pestañas no forman parte de la URL; cambiar de proyecto restablece la selección local. La API sigue usando sus identificadores numéricos. Solo el espacio `/projects` recibe el HTML de la SPA; API y archivos ausentes conservan sus 404.
+
 ## Notas Markdown
 
 Puedes iniciar una nota ya enlazada mediante «Añadir nota» en el detalle de un commit seleccionado o en la tarjeta de un objetivo/hito (también en Kanban). Se abre la pestaña Notas con tipo y destino preseleccionados: solo falta escribir título/contenido y guardar. Abrir o cancelar el formulario no crea ninguna nota. Las nuevas notas manuales siguen disponibles sin enlace inicial.

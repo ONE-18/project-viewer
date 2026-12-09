@@ -6,7 +6,7 @@ const projects = [
   { id: 3, name: 'gamma', repo_url: 'https://github.com/Otra/gamma', default_branch: 'main', sync_status: 'ready', sync_error: null, last_synced_at: '2026-02-02T10:00:00Z' },
 ];
 const catalog = (page: Page) => page.getByRole('region', { name: 'Catálogo de proyectos' });
-const items = (page: Page) => catalog(page).getByRole('button', { name: /^Abrir proyecto / });
+const items = (page: Page) => catalog(page).getByRole('link', { name: /^Abrir proyecto / });
 async function setup(page: Page) {
   await page.route('**/api/session', route => route.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', route => route.fulfill({ json: projects }));
@@ -20,7 +20,7 @@ test('abre en catálogo con lista por defecto, nombres ordenados y sin selector 
   await page.goto('/');
   await expect(catalog(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Lista', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(items(page).first()).toHaveAttribute('type', 'button');
+  await expect(items(page).first()).toHaveAttribute('href', '/projects/alfa');
   await expect(items(page)).toHaveCount(3);
   expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(['Abrir proyecto alfa', 'Abrir proyecto beta', 'Abrir proyecto gamma']);
   await expect(catalog(page).getByRole('status', { name: 'Resultados del catálogo' })).toContainText('3 de 3');
@@ -73,7 +73,7 @@ test('conserva búsqueda, filtros, orden y cuadrícula tras recargar y volver de
   await expect(page.getByLabel('Estado de sincronización')).toHaveValue('ready');
   await expect(page.getByLabel('Ordenar por')).toHaveValue('synced_desc');
   await expect(page.getByRole('button', { name: 'Cuadrícula', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Abrir proyecto beta', exact: true }).click();
+  await page.getByRole('link', { name: 'Abrir proyecto beta', exact: true }).click();
   await expect(catalog(page)).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Proyecto', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Volver a proyectos', exact: true }).click();

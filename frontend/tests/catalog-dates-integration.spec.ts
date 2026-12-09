@@ -11,14 +11,14 @@ test('ordena fechas persistidas de repositorios reales sin interceptar la API', 
     expect(project.last_commit_at).toBeTruthy();
   }
   await page.goto('/');
-  const items = page.getByRole('region', { name: 'Catálogo de proyectos' }).getByRole('button', { name: /^Abrir proyecto / });
+  const items = page.getByRole('region', { name: 'Catálogo de proyectos' }).getByRole('link', { name: /^Abrir proyecto / });
   for (const [sort, field] of [['repo_created_desc', 'repo_created_at'], ['commit_desc', 'last_commit_at']] as const) {
     await page.getByLabel('Ordenar por').selectOption(sort);
     const expected = [...projects].sort((a, b) => Date.parse(b[field]!) - Date.parse(a[field]!) || a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }) || String(a.id).localeCompare(String(b.id)));
     await expect(items).toHaveCount(expected.length);
     expect(await items.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(expected.map(project => `Abrir proyecto ${project.name}`));
     for (const project of projects) {
-      const item = page.getByRole('button', { name: `Abrir proyecto ${project.name}`, exact: true });
+      const item = page.getByRole('link', { name: `Abrir proyecto ${project.name}`, exact: true });
       await expect(item.locator(`time[datetime="${project[field]}"]`)).toBeVisible();
     }
   }

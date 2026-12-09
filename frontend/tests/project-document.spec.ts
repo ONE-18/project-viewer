@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/projects/1/goals', route => route.fulfill({ json: goals }));
   await page.route('**/api/projects/1/notes', route => route.fulfill({ json: notes }));
   await page.goto('/');
-  await page.getByRole('button', { name: `Abrir proyecto ${project.name}` }).click();
+  await page.getByRole('link', { name: `Abrir proyecto ${project.name}` }).click();
 });
 
 test('documento jerárquico completo sin notas de commits, exportable y sin escribir datos', async ({ page }) => {
