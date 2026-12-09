@@ -40,7 +40,8 @@ def fetch_merged_pull_requests(url: str, token: str) -> list[dict]:
                                 "per_page": 100, "page": page})
             request = Request(f"https://api.github.com/repos/{name}/pulls?{params}", headers={
                 **({"Authorization": "Bearer " + token} if token else {}),
-                "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10",
+                # This schema includes merge_commit_sha, required for exact association.
+                "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
                 "User-Agent": "Project-Viewer/0.1",
             })
             with opener.open(request, timeout=min(15, remaining)) as response:

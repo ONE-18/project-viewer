@@ -151,6 +151,7 @@ def test_fetches_all_pages_and_only_merged_exact_shas(monkeypatch):
         def open(self, request, timeout):
             calls.append(request.full_url)
             assert request.get_header("Authorization") == "Bearer test-only"
+            assert request.get_header("X-github-api-version") == "2022-11-28"
             assert 0 < timeout <= 15
             return Response([record(), record(8, merged_at=None)], True) if len(calls) == 1 else Response([record(9)], False)
 
