@@ -16,6 +16,7 @@
 .catalog-toolbar button[aria-pressed='true'] { background: var(--subtle); border-color: var(--accent); color: var(--accent); }
 .catalog-items { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .catalog-items li, .catalog-identity { min-width: 0; }
+.catalog-project { color: inherit; text-decoration: none; font-size: .875rem; font-weight: 600; }
 .catalog-project { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, auto) minmax(0, 1fr); align-items: center; gap: 16px; padding: 14px 18px; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow-wrap: anywhere; }
 .catalog-project:hover { background: var(--subtle); border-color: var(--accent); }
 .catalog-project:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }

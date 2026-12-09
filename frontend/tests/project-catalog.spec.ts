@@ -14,6 +14,26 @@ async function setup(page: Page) {
 }
 test.beforeEach(async ({ page }) => setup(page));
 
+test('mantiene el aspecto de tarjeta sin subrayado al usar enlaces', async ({ page }) => {
+  await page.goto('/');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
+    for (const view of ['Lista', 'Cuadrícula']) {
+      await page.getByRole('button', { name: view, exact: true }).click();
+      const link = items(page).first();
+      await expect(link).toHaveAttribute('href', '/projects/alfa');
+      const color = await catalog(page).evaluate(element => getComputedStyle(element).color);
+      await expect(link).toHaveCSS('color', color);
+      await expect(link).toHaveCSS('text-decoration-line', 'none');
+      await link.hover();
+      await expect(link).toHaveCSS('text-decoration-line', 'none');
+      await link.focus();
+      await expect(link).toBeFocused();
+      await expect(link).toHaveCSS('text-decoration-line', 'none');
+    }
+  }
+});
+
 test('abre en catálogo con lista por defecto, nombres ordenados y sin selector Proyecto', async ({ page }) => {
   let graphRequests = 0;
   page.on('request', request => { if (request.url().includes('/graph?')) graphRequests++; });
