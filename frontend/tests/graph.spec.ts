@@ -92,6 +92,47 @@ for (const suffix of ['', '.git']) {
   });
 }
 
+for (const width of [1440, 900, 375]) {
+  test(`detalle acompaña al historial con contenido largo a ${width}px`, async ({ page }) => {
+    await setup(page);
+    const commits = Array.from({ length: 35 }, (_, i) => commit((i + 1).toString(16).padStart(40, '0'), [], `Commit ${i}`));
+    await page.route('**/api/projects/p1/graph?*', r => r.fulfill({ json: { ...graph, commits, tags: [], truncated: false } }));
+    await page.route('**/api/projects/p1/commits/*', r => r.fulfill({ json: {
+      ...commits[0], sha: r.request().url().split('/').pop(), message: 'Mensaje extenso\n' + 'Texto del commit\n'.repeat(120),
+      files: Array.from({ length: 120 }, (_, i) => ({ path: `src/archivo-${i}.ts`, status: 'modified', additions: 1, deletions: 0 })), files_truncated: false,
+    } }));
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await openFirstProject(page);
+    await page.locator('.commit-button').first().click();
+    const detail = page.getByRole('region', { name: 'Detalle del commit' });
+    await expect(detail).toContainText('Mensaje extenso');
+    if (width > 900) {
+      await page.evaluate(() => {
+        const workspace = document.querySelector('.workspace-columns')!;
+        window.scrollTo(0, workspace.getBoundingClientRect().top + scrollY + 700);
+      });
+      await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().top))).toBe(16);
+      const state = await detail.evaluate(el => ({ height: el.getBoundingClientRect().height, scrollable: el.scrollHeight > el.clientHeight, position: getComputedStyle(el).position }));
+      expect(state.position).toBe('sticky');
+      expect(state.height).toBeLessThanOrEqual(768);
+      expect(state.scrollable).toBe(true);
+      await expect(detail).toHaveAttribute('tabindex', '0');
+      const outerY = await page.evaluate(() => scrollY);
+      await detail.evaluate(el => { el.scrollTop = 500; });
+      expect(await detail.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      expect(await page.evaluate(() => scrollY)).toBe(outerY);
+      await page.locator('.commit-button').nth(10).click();
+      await expect(detail.locator('.full-sha')).toHaveText(commits[10].sha);
+      await expect.poll(() => detail.evaluate(el => el.scrollTop)).toBe(0);
+    } else {
+      const state = await detail.evaluate(el => ({ position: getComputedStyle(el).position, maxHeight: getComputedStyle(el).maxHeight, overflowY: getComputedStyle(el).overflowY }));
+      expect(state).toEqual({ position: 'static', maxHeight: 'none', overflowY: 'visible' });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
+}
+
 async function setup(page: Page) {
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project] }));
