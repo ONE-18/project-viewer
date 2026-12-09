@@ -49,6 +49,7 @@ class PullRequest(Base):
         ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
     number: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     merge_commit_sha: Mapped[str] = mapped_column(String(40), index=True)
+    head_sha: Mapped[str | None] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(String(1000))
     url: Mapped[str] = mapped_column(String(600))
     head_ref: Mapped[str] = mapped_column(String(255))

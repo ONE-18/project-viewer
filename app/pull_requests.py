@@ -67,10 +67,12 @@ def fetch_merged_pull_requests(url: str, token: str) -> list[dict]:
                         continue
                     number = record["number"]
                     sha = record["merge_commit_sha"]
+                    head_sha = record["head"]["sha"]
                     title = record["title"]
                     head, base = record["head"]["ref"], record["base"]["ref"]
                     if (type(number) is not int or not 1 <= number <= 9223372036854775807
                             or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha)
+                            or not isinstance(head_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", head_sha)
                             or not isinstance(title, str) or not 1 <= len(title) <= 1000
                             or any(not isinstance(ref, str) or not 1 <= len(ref) <= 255
                                    for ref in (head, base))
@@ -80,6 +82,7 @@ def fetch_merged_pull_requests(url: str, token: str) -> list[dict]:
                     if merged.tzinfo is None:
                         raise ValueError("timestamp")
                     parsed = {"number": number, "title": title, "merge_commit_sha": sha,
+                              "head_sha": head_sha,
                               "url": record["html_url"], "head_ref": head, "base_ref": base,
                               "merged_at": merged.astimezone(timezone.utc)}
                     if number in result and result[number] != parsed:
@@ -160,6 +163,7 @@ def enrich_history(engine, project_id, history):
                 grouped.setdefault(row.merge_commit_sha, []).append({
                     "number": row.number, "title": row.title, "url": row.url,
                     "head_ref": row.head_ref, "base_ref": row.base_ref,
+                    "head_sha": row.head_sha,
                     "merged_at": utc(row.merged_at),
                 })
         for commit in commits:

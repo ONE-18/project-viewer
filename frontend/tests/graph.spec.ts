@@ -40,6 +40,35 @@ test('PR integrada muestra badge y detalle sin inventar nodos y refresca caché'
   await expect(detail).toContainText('Selecciona un commit');
 });
 
+for (const [head, expected] of [['ccccccc', 1], ['outside', 0], ['bbbbbbb', 0], ['ddddddd', 0], [null, 0]] as const) {
+  test(`enlace visual PR conecta extremos exactos sin inventar nodos: ${head}`, async ({ page }) => {
+    await setup(page);
+    await page.route('**/api/projects/p1/graph?*', r => r.fulfill({ json: { ...graph, commits: graph.commits.map((c, i) => ({ ...c, pull_requests: i === 1 ? [{ ...integratedPR, head_sha: head }] : [] })) } }));
+    await page.setViewportSize({ width: 375, height: 850 });
+    await page.goto('/');
+    await openFirstProject(page);
+    const svg = page.getByRole('img', { name: 'Grafo de commits' });
+    await expect(svg.locator('circle[data-commit]')).toHaveCount(4);
+    await expect(svg.locator('path[data-parent]')).toHaveCount(5);
+    const link = svg.locator('path[data-pr-number="7"]');
+    await expect(link).toHaveCount(expected);
+    if (expected) {
+      await expect(link).toHaveAttribute('data-pr-head', head!);
+      await expect(link).toHaveAttribute('data-pr-merge', 'bbbbbbb');
+      expect(await link.evaluate(el => {
+        const path = el as SVGPathElement;
+        const svg = path.ownerSVGElement!;
+        const head = svg.querySelector<SVGCircleElement>(`[data-commit="${path.dataset.prHead}"]`)!;
+        const merge = svg.querySelector<SVGCircleElement>(`[data-commit="${path.dataset.prMerge}"]`)!;
+        const a = path.getPointAtLength(0), b = path.getPointAtLength(path.getTotalLength());
+        return Math.abs(a.x - head.cx.baseVal.value) < .1 && Math.abs(a.y - head.cy.baseVal.value) < .1 && Math.abs(b.x - merge.cx.baseVal.value) < .1 && Math.abs(b.y - merge.cy.baseVal.value) < .1 && getComputedStyle(path).strokeDasharray !== 'none';
+      })).toBe(true);
+      await expect(page.getByText('Línea discontinua: integración de PR.')).toBeVisible();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
 async function setup(page: Page) {
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project] }));

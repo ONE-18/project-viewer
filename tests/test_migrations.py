@@ -21,7 +21,7 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         row = connection.execute(text("SELECT name, sync_status FROM projects")).one()
         assert tuple(row) == ("existing", "pending")
         assert "last_synced_at" in {c["name"] for c in inspect(connection).get_columns("projects")}
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0009"
         columns = {c["name"]: c for c in inspect(connection).get_columns("projects")}
         assert columns["repo_created_at"]["nullable"]
         assert columns["last_commit_at"]["nullable"]
@@ -37,4 +37,25 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         assert "repo_created_at" not in {c["name"] for c in inspect(connection).get_columns("projects")}
         assert connection.execute(text("SELECT name FROM projects")).scalar() == "existing"
         command.upgrade(config, "head")
+    engine.dispose()
+
+
+def test_pr_head_upgrade_preserves_legacy_cache(tmp_path):
+    root = Path(__file__).resolve().parent.parent
+    config = Config(str(root / "alembic.ini"))
+    engine = create_engine(f"sqlite:///{tmp_path / 'pr-head.sqlite3'}")
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0008")
+        connection.execute(text("INSERT INTO projects (id,name,repo_url,created_at) "
+                                "VALUES (1,'repo','https://github.com/owner/repo.git','2026-01-01')"))
+        connection.execute(text("INSERT INTO pull_requests "
+            "(project_id,number,merge_commit_sha,title,url,head_ref,base_ref,merged_at) "
+            "VALUES (1,7,:sha,'PR','https://github.com/owner/repo/pull/7','feature','main','2026-01-01')"),
+            {"sha": "a" * 40})
+        command.upgrade(config, "head")
+        assert tuple(connection.execute(text("SELECT number,head_sha FROM pull_requests")).one()) == (7, None)
+        connection.execute(text("UPDATE pull_requests SET head_sha=:sha"), {"sha": "b" * 40})
+        command.downgrade(config, "0008")
+        assert connection.execute(text("SELECT number FROM pull_requests")).scalar() == 7
     engine.dispose()

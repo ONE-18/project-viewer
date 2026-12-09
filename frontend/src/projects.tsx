@@ -9,7 +9,7 @@ import { ProjectDocument } from './project-document';
 export type Project = { created_at?: string; repo_created_at?: string | null; last_commit_at?: string | null; id: string | number; name: string; repo_url: string; default_branch: string | null; last_synced_at: string | null; sync_status: 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
 type AccountPreview = { confirmation_id: string; account: string; total: number; to_add: number; already_added: number; private_count: number; repositories: { url: string; full_name: string; private: boolean; added: boolean }[] };
 type AccountImport = { created: number; skipped: number; projects: Project[] };
-type PullRequest = { number: number; title: string; url: string; head_ref: string; base_ref: string; merged_at: string };
+type PullRequest = { number: number; title: string; url: string; head_ref: string; base_ref: string; head_sha?: string | null; merged_at: string };
 type PullRequestCache = { updated_at: string | null; stale: boolean; error: string | null };
 type Commit = { sha: string; parents: string[]; author: string; email: string; date: string; message: string; refs: string[]; pull_requests?: PullRequest[] };
 type Graph = { commits: Commit[]; branches: string[]; tags: { name: string; sha: string }[]; truncated: boolean; pull_request_cache?: PullRequestCache };
@@ -59,12 +59,20 @@ function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: st
   const nodes = layout(graph.commits);
   const positions = new Map(nodes.map((node, row) => [node.commit.sha, { x: 22 + node.lane * 22, y: row * 100 + 50 }]));
   const width = Math.max(66, ...nodes.map(n => 44 + n.lane * 22));
+  const prLinks = nodes.flatMap(({ commit }) => (commit.pull_requests || []).flatMap(pr => {
+    if (!pr.head_sha || pr.head_sha === commit.sha || commit.parents.includes(pr.head_sha)) return [];
+    const head = positions.get(pr.head_sha);
+    return head ? [{ pr, head, merge: positions.get(commit.sha)!, mergeSha: commit.sha }] : [];
+  }));
+  const missingPRHead = nodes.some(({ commit }) => commit.pull_requests?.some(pr => pr.head_sha && !positions.has(pr.head_sha)));
   return <>
     {graph.pull_request_cache && <p className="notice" role="status">{graph.pull_request_cache.stale ? (graph.pull_request_cache.error || 'PR desactualizadas; se conserva la última caché disponible.') : 'PR actualizadas'}{graph.pull_request_cache.updated_at && <> · Última consulta correcta: <time dateTime={graph.pull_request_cache.updated_at}>{date(graph.pull_request_cache.updated_at)}</time></>}</p>}
     {graph.truncated && <p className="notice">Historial truncado: puede haber padres fuera de la ventana de 100 commits.</p>}
+    {!!prLinks.length && <p className="notice">Línea discontinua: integración de PR.</p>}
+    {missingPRHead && <p className="notice">Algunas conexiones de PR no se muestran porque su commit de origen no está en el historial visible.</p>}
     {!nodes.length ? <p role="status">Esta rama no tiene commits disponibles.</p> : <div className="history">
       <svg role="img" aria-label="Grafo de commits" width={width} height={nodes.length * 100} viewBox={`0 0 ${width} ${nodes.length * 100}`}>
-        <title>Relaciones reales entre commits y sus padres</title>
+        <title>Parentesco Git y conexiones informativas de PR integradas</title>
         {nodes.flatMap(({ commit }) => commit.parents.map(parent => {
           const start = positions.get(commit.sha)!;
           const end = positions.get(parent);
@@ -72,6 +80,10 @@ function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: st
           const x = end?.x ?? start.x;
           return <path key={`${commit.sha}-${parent}`} data-child={commit.sha} data-parent={parent} data-outside={String(!end)} d={`M ${start.x} ${start.y} C ${start.x} ${(start.y + y) / 2}, ${x} ${(start.y + y) / 2}, ${x} ${y}`} strokeDasharray={end ? undefined : '4 4'} className={`graph-edge lane-${(nodes.find(n => n.commit.sha === parent)?.lane ?? 0) % 5}`}><title>{commit.sha} → {parent}{!end ? ' (fuera de la ventana)' : ''}</title></path>;
         }))}
+        {prLinks.map(({ pr, head, merge, mergeSha }) => {
+          const bend = Math.max(head.x, merge.x) + 18;
+          return <path key={`pr-${mergeSha}-${pr.number}`} className="pr-edge" data-pr-number={pr.number} data-pr-head={pr.head_sha} data-pr-merge={mergeSha} d={`M ${head.x} ${head.y} C ${bend} ${head.y}, ${bend} ${merge.y}, ${merge.x} ${merge.y}`}><title>Integración de PR #{pr.number}: {pr.head_ref} → {pr.base_ref} (no es parentesco Git)</title></path>;
+        })}
         {nodes.map(({ commit, lane }) => <circle key={commit.sha} data-commit={commit.sha} cx={positions.get(commit.sha)!.x} cy={positions.get(commit.sha)!.y} r={commit.parents.length > 1 ? 7 : 5} className={`graph-node lane-${lane % 5}`} />)}
       </svg>
       <ol className="commit-list">{nodes.map(({ commit }) => <li key={commit.sha}>

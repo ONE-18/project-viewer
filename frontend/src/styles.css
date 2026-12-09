@@ -130,6 +130,7 @@ form button { background: var(--accent); color: var(--surface); border-color: va
 .history { display: flex; max-width: 100%; overflow-x: auto; }
 .history svg { flex: 0 0 auto; }
 .graph-edge { fill: none; stroke: var(--lane-color, var(--accent)); stroke-width: 2; }
+.pr-edge { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
 .graph-node { fill: var(--surface); stroke: var(--lane-color, var(--accent)); stroke-width: 3; }
 .lane-0 { --lane-color: var(--accent); }
 .lane-1 { --lane-color: #9571d5; }

@@ -41,6 +41,7 @@ def test_fetch_failures_are_sanitized(monkeypatch, failure):
     {"html_url": "javascript:alert(1)"}, {"html_url": "https://evil.test/pull/7"},
     {"html_url": "https://github.com/other/repo/pull/7"},
     {"merged_at": "2026-01-01T00:00:00"}, {"head": None}, {"title": "x" * 1001},
+    {"head": {"ref": "feature", "sha": "invalid"}},
 ])
 def test_invalid_merged_records_abort_the_whole_fetch(monkeypatch, change):
     from app import pull_requests as pr
@@ -129,7 +130,7 @@ def test_response_read_deadline_is_checked_between_network_chunks(monkeypatch):
 def record(number=7, **overrides):
     return {"number": number, "title": "Cambio integrado", "merged_at": "2026-01-02T03:04:05Z",
             "merge_commit_sha": "a" * 40, "html_url": f"https://github.com/owner/repo/pull/{number}",
-            "head": {"ref": "feature/deleted"}, "base": {"ref": "main"}, **overrides}
+            "head": {"ref": "feature/deleted", "sha": "b" * 40}, "base": {"ref": "main"}, **overrides}
 
 
 def test_fetches_all_pages_and_only_merged_exact_shas(monkeypatch):
@@ -163,6 +164,7 @@ def test_fetches_all_pages_and_only_merged_exact_shas(monkeypatch):
     result = pr.fetch_merged_pull_requests("https://github.com/owner/repo.git", "test-only")
     assert [r["number"] for r in result] == [7, 9]
     assert result[0]["merge_commit_sha"] == "a" * 40
+    assert result[0]["head_sha"] == "b" * 40
     assert result[0]["head_ref"] == "feature/deleted"
     assert result[0]["base_ref"] == "main"
     assert result[0]["merged_at"] == datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
@@ -282,7 +284,7 @@ def test_api_enriches_only_matching_commits_and_isolates_projects(tmp_path, monk
             db.commit()
             db.add(PullRequest(project_id=1, number=7, merge_commit_sha="a" * 40,
                                title="Cambio", url="https://github.com/owner/repo1/pull/7",
-                               head_ref="deleted", base_ref="main", merged_at=datetime(2026, 1, 1)))
+                               head_ref="deleted", head_sha="b" * 40, base_ref="main", merged_at=datetime(2026, 1, 1)))
             db.add(PullRequestCache(project_id=1, stale=True, error="PR desactualizadas",
                                     updated_at=datetime(2026, 1, 2)))
             db.commit()
@@ -296,6 +298,7 @@ def test_api_enriches_only_matching_commits_and_isolates_projects(tmp_path, monk
         detail = client.get("/api/projects/1/commits/" + "a" * 40).json()
         assert detail["pull_requests"] == first["commits"][0]["pull_requests"]
         assert detail["pull_requests"][0]["head_ref"] == "deleted"
+        assert detail["pull_requests"][0]["head_sha"] == "b" * 40
         assert detail["pull_requests"][0]["merged_at"] == "2026-01-01T00:00:00+00:00"
         second = client.get("/api/projects/2/graph").json()
         assert second["commits"][0]["pull_requests"] == []
