@@ -81,8 +81,8 @@ function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: st
           return <path key={`${commit.sha}-${parent}`} data-child={commit.sha} data-parent={parent} data-outside={String(!end)} d={`M ${start.x} ${start.y} C ${start.x} ${(start.y + y) / 2}, ${x} ${(start.y + y) / 2}, ${x} ${y}`} strokeDasharray={end ? undefined : '4 4'} className={`graph-edge lane-${(nodes.find(n => n.commit.sha === parent)?.lane ?? 0) % 5}`}><title>{commit.sha} → {parent}{!end ? ' (fuera de la ventana)' : ''}</title></path>;
         }))}
         {prLinks.map(({ pr, head, merge, mergeSha }) => {
-          const bend = Math.max(head.x, merge.x) + 18;
-          return <path key={`pr-${mergeSha}-${pr.number}`} className="pr-edge" data-pr-number={pr.number} data-pr-head={pr.head_sha} data-pr-merge={mergeSha} d={`M ${head.x} ${head.y} C ${bend} ${head.y}, ${bend} ${merge.y}, ${merge.x} ${merge.y}`}><title>Integración de PR #{pr.number}: {pr.head_ref} → {pr.base_ref} (no es parentesco Git)</title></path>;
+          const midY = (head.y + merge.y) / 2;
+          return <path key={`pr-${mergeSha}-${pr.number}`} className="pr-edge" data-pr-number={pr.number} data-pr-head={pr.head_sha} data-pr-merge={mergeSha} d={`M ${head.x} ${head.y} C ${head.x} ${midY}, ${merge.x} ${midY}, ${merge.x} ${merge.y}`}><title>Integración de PR #{pr.number}: {pr.head_ref} → {pr.base_ref} (no es parentesco Git)</title></path>;
         })}
         {nodes.map(({ commit, lane }) => <circle key={commit.sha} data-commit={commit.sha} cx={positions.get(commit.sha)!.x} cy={positions.get(commit.sha)!.y} r={commit.parents.length > 1 ? 7 : 5} className={`graph-node lane-${lane % 5}`} />)}
       </svg>

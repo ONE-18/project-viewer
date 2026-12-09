@@ -61,7 +61,9 @@ for (const [head, expected] of [['ccccccc', 1], ['outside', 0], ['bbbbbbb', 0], 
         const head = svg.querySelector<SVGCircleElement>(`[data-commit="${path.dataset.prHead}"]`)!;
         const merge = svg.querySelector<SVGCircleElement>(`[data-commit="${path.dataset.prMerge}"]`)!;
         const a = path.getPointAtLength(0), b = path.getPointAtLength(path.getTotalLength());
-        return Math.abs(a.x - head.cx.baseVal.value) < .1 && Math.abs(a.y - head.cy.baseVal.value) < .1 && Math.abs(b.x - merge.cx.baseVal.value) < .1 && Math.abs(b.y - merge.cy.baseVal.value) < .1 && getComputedStyle(path).strokeDasharray !== 'none';
+        const midY = (head.cy.baseVal.value + merge.cy.baseVal.value) / 2;
+        const expectedD = `M ${head.cx.baseVal.value} ${head.cy.baseVal.value} C ${head.cx.baseVal.value} ${midY}, ${merge.cx.baseVal.value} ${midY}, ${merge.cx.baseVal.value} ${merge.cy.baseVal.value}`;
+        return path.getAttribute('d') === expectedD && Math.abs(a.x - head.cx.baseVal.value) < .1 && Math.abs(a.y - head.cy.baseVal.value) < .1 && Math.abs(b.x - merge.cx.baseVal.value) < .1 && Math.abs(b.y - merge.cy.baseVal.value) < .1 && getComputedStyle(path).strokeDasharray !== 'none';
       })).toBe(true);
       await expect(page.getByText('Línea discontinua: integración de PR.')).toBeVisible();
     }
