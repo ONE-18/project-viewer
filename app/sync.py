@@ -10,7 +10,8 @@ from app.models import Project
 
 
 class SyncManager:
-    def __init__(self, engine, service):
+    def __init__(self, engine, service, github_token=None):
+        self.github_token = github_token
         self.engine = engine
         self.service = service
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="git-sync")
@@ -78,6 +79,10 @@ class SyncManager:
                     )
                     db.commit()
             else:
+                # Git succeeded independently of optional GitHub metadata.
+                if self.github_token is not None:
+                    from app.pull_requests import refresh_cache
+                    refresh_cache(self.engine, project_id, url, self.github_token)
                 with Session(self.engine) as db:
                     project = db.get(Project, project_id)
                     project.default_branch = result.get("default_branch")

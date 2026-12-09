@@ -21,12 +21,18 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         row = connection.execute(text("SELECT name, sync_status FROM projects")).one()
         assert tuple(row) == ("existing", "pending")
         assert "last_synced_at" in {c["name"] for c in inspect(connection).get_columns("projects")}
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
         columns = {c["name"]: c for c in inspect(connection).get_columns("projects")}
         assert columns["repo_created_at"]["nullable"]
         assert columns["last_commit_at"]["nullable"]
         assert tuple(connection.execute(text("SELECT repo_created_at, last_commit_at FROM projects")).one()) == (None, None)
-        assert {"goals", "milestones"} <= set(inspect(connection).get_table_names())
+        assert {"goals", "milestones", "pull_requests", "pull_request_cache"} <= set(inspect(connection).get_table_names())
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        connection.execute(text("INSERT INTO pull_request_cache (project_id, stale) VALUES (1, 1)"))
+        command.downgrade(config, "0007")
+        assert "pull_requests" not in inspect(connection).get_table_names()
+        assert connection.execute(text("SELECT name FROM projects")).scalar() == "existing"
+        command.upgrade(config, "head")
         command.downgrade(config, "0006")
         assert "repo_created_at" not in {c["name"] for c in inspect(connection).get_columns("projects")}
         assert connection.execute(text("SELECT name FROM projects")).scalar() == "existing"

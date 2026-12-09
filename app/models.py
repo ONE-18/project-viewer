@@ -32,6 +32,30 @@ class Project(Base):
     )
 
 
+class PullRequestCache(Base):
+    __tablename__ = "pull_request_cache"
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stale: Mapped[bool] = mapped_column(default=True)
+    error: Mapped[str | None] = mapped_column(String(500))
+
+
+class PullRequest(Base):
+    __tablename__ = "pull_requests"
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    number: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    merge_commit_sha: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(1000))
+    url: Mapped[str] = mapped_column(String(600))
+    head_ref: Mapped[str] = mapped_column(String(255))
+    base_ref: Mapped[str] = mapped_column(String(255))
+    merged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Milestone(Base):
     __tablename__ = "milestones"
     __table_args__ = (UniqueConstraint("project_id", "version", name="uq_milestones_version"),)

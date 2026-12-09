@@ -77,7 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         from app.git_service import GitService
         app.state.git_service = GitService(settings.data_dir / "repos", settings.github_token)
-        manager = SyncManager(engine, app.state.git_service)
+        manager = SyncManager(engine, app.state.git_service, github_token=settings.github_token)
         app.state.sync_manager = manager
         await asyncio.to_thread(manager.enqueue_all)
 

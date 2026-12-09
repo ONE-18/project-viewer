@@ -10,6 +10,25 @@ Incluye notas Markdown por proyecto con referencias opcionales a commits, ramas 
 
 No hay proyectos ni métricas ficticias. Los repositorios se añaden por URL HTTPS de github.com. GitHub Enterprise, SSH y URLs con credenciales, parámetros o fragmentos no se admiten.
 
+## Trazabilidad de pull requests integradas
+
+El grafo sigue representando exclusivamente commits y padres reales de Git. Cuando GitHub confirma una PR integrada y su `merge_commit_sha` coincide exactamente con un commit visible, aparece la etiqueta **PR #n: título**. Selecciona ese commit para ver la rama origen (incluso eliminada), rama destino, fecha de integración y enlace a GitHub. Se usa «PR integrada»: no se deduce squash/rebase/merge por el número de padres ni por el mensaje. No se inventan nodos ni aristas para ramas eliminadas; una PR cuyo SHA no aparece en la ventana o ramas seleccionadas no se dibuja.
+
+La migración Alembic `0008` añade las tablas derivadas `pull_requests` y `pull_request_cache`, con claves foráneas por proyecto y borrado en cascada. No modifica proyectos, notas ni planificación. Esta caché no forma parte del JSON de copias de seguridad: se reconstruye al sincronizar. Tras arrancar, en la sincronización periódica y con «Sincronizar», se enumeran las PR cerradas y se conservan únicamente las que tienen `merged_at` y SHA válido. Las rutas autenticadas de grafo y detalle devuelven `pull_requests` y `pull_request_cache` (fecha de última consulta correcta, `stale` y aviso); leer el historial no consulta GitHub.
+
+Para privados, el token configurado necesita **Contents: Read-only**, **Metadata: Read-only** y **Pull requests: Read-only** sobre los repositorios autorizados. No necesita escritura. Sin token se consultan públicos sujetos a los límites anónimos de GitHub. La enumeración completa se hace por repositorio, no por commit: hasta 100 páginas de 100 PR, 4 MiB por respuesta, timeout de hasta 15 segundos por petición y presupuesto de 60 segundos comprobado entre peticiones y bloques de lectura de hasta 64 KiB (una lectura en curso puede agotar su timeout). Nunca se siguen redirecciones ni URLs de paginación recibidas; las peticiones se construyen para `api.github.com` y los enlaces de PR deben corresponder al repositorio exacto.
+
+Solo una enumeración íntegra válida reemplaza la caché en una transacción. Si GitHub falla, limita el acceso, devuelve datos inválidos o se supera un límite, se conserva íntegra la última caché y su fecha correcta; el historial indica **PR desactualizadas** con un aviso sin diagnósticos ni secretos del proveedor. Git puede terminar correctamente aunque falle la consulta de PR. Una enumeración correcta vacía sí elimina las asociaciones anteriores. Los repositorios grandes que superen el límite conservarán la caché previa hasta poder completar una enumeración.
+
+Pruebas específicas (solo con datos sintéticos/aislados, nunca contra el volumen habitual):
+
+```sh
+uv run --no-sync python -m pytest tests/test_pull_requests.py tests/test_sync.py tests/test_migrations.py tests/test_projects.py -q
+uv run --no-sync ruff check app tests migrations
+# Frontend: npm ci y npm run build con Node 24.11.1;
+# ejecutar tests/graph.spec.ts con la versión Playwright del package-lock.json.
+```
+
 ## Notas Markdown
 
 Puedes iniciar una nota ya enlazada mediante «Añadir nota» en el detalle de un commit seleccionado o en la tarjeta de un objetivo/hito (también en Kanban). Se abre la pestaña Notas con tipo y destino preseleccionados: solo falta escribir título/contenido y guardar. Abrir o cancelar el formulario no crea ninguna nota. Las nuevas notas manuales siguen disponibles sin enlace inicial.

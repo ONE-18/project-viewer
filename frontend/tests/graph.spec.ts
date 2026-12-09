@@ -4,6 +4,42 @@ import { openFirstProject, switchProject } from './navigation';
 const project = { id: 'p1', name: 'equipo/repo', repo_url: 'https://github.com/equipo/repo', default_branch: 'main', last_synced_at: '2026-01-01T12:00:00Z', sync_status: 'ready', sync_error: null };
 const commit = (sha: string, parents: string[], message: string, refs: string[] = []) => ({ sha, parents, message, refs, author: 'Ana', email: 'ana@example.test', date: '2026-01-01T12:00:00Z' });
 const graph = { commits: [commit('aaaaaaa', ['bbbbbbb', 'ccccccc'], 'Merge real', ['main']), commit('bbbbbbb', ['ddddddd'], 'Cambio principal'), commit('ccccccc', ['ddddddd'], 'Cambio lateral', ['feature']), commit('ddddddd', ['eeeeeee'], 'Base')], branches: ['main', 'feature'], tags: [{ name: 'v1.0', sha: 'aaaaaaa' }], truncated: true };
+const integratedPR = { number: 7, title: 'Mejora integrada desde una rama eliminada', head_ref: 'feature/deleted', base_ref: 'main', merged_at: '2026-01-02T03:04:05Z', url: 'https://github.com/equipo/repo/pull/7' };
+
+test('PR integrada muestra badge y detalle sin inventar nodos y refresca caché', async ({ page }) => {
+  await setup(page);
+  let stale = true;
+  const enriched = () => ({ ...graph, commits: graph.commits.map((c, i) => ({ ...c, pull_requests: i === 1 ? [integratedPR] : [] })), pull_request_cache: { stale, updated_at: '2026-01-02T12:00:00Z', error: stale ? 'PR desactualizadas: no se pudo consultar GitHub.' : null } });
+  await page.route('**/api/projects/p1/graph?*', r => r.fulfill({ json: enriched() }));
+  await page.route('**/api/projects/p1/commits/bbbbbbb', r => r.fulfill({ json: { ...graph.commits[1], pull_requests: [integratedPR], files: [], files_truncated: false } }));
+  await page.route('**/api/projects/p1/sync', r => { stale = false; return r.fulfill({ json: { ...project, sync_status: 'pending' } }); });
+  await page.route('**/api/projects/p1', r => r.fulfill({ json: project }));
+  await page.setViewportSize({ width: 375, height: 850 });
+  await page.goto('/');
+  await openFirstProject(page);
+  await expect(page.getByText('PR #7: ' + integratedPR.title, { exact: true })).toBeVisible();
+  await expect(page.getByText(/PR desactualizadas/)).toBeVisible();
+  await expect(page.locator('circle[data-commit]')).toHaveCount(4);
+  await expect(page.locator('path[data-parent]')).toHaveCount(5);
+  await page.getByRole('button', { name: /bbbbbbb/ }).click();
+  const detail = page.getByRole('region', { name: 'Detalle del commit' });
+  await expect(detail).toContainText('PR integrada');
+  await expect(detail).toContainText('feature/deleted → main');
+  await expect(detail.locator('time[datetime="2026-01-02T03:04:05Z"]')).toBeVisible();
+  await expect(detail.getByRole('link', { name: /PR #7/ })).toHaveAttribute('href', integratedPR.url);
+  await expect(detail.getByRole('link', { name: /PR #7/ })).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByText(/squash/i)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const rows = await page.locator('.commit-list > li').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
+  expect(rows.every(h => h === 100)).toBe(true);
+  await page.screenshot({ path: process.env.PR_SCREENSHOT || '/tmp/pr-trace-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
+  await expect(page.getByText('PR #7: ' + integratedPR.title, { exact: true })).toBeVisible();
+  await expect(page.getByText(/PR desactualizadas/)).toHaveCount(0);
+  await expect(page.getByText(/PR actualizadas/)).toBeVisible();
+  await expect(detail).toContainText('Selecciona un commit');
+});
+
 async function setup(page: Page) {
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project] }));

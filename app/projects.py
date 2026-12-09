@@ -106,7 +106,8 @@ def project_router(app, require_auth):
             if project.last_synced_at is None:
                 raise HTTPException(409, "Primero sincroniza el repositorio")
         try:
-            return method(project_id, *args)
+            from app.pull_requests import enrich_history
+            return enrich_history(app.state.engine, project_id, method(project_id, *args))
         except BusyError:
             raise HTTPException(409, "Repositorio ocupado; inténtalo en unos segundos")
         except ValueError:

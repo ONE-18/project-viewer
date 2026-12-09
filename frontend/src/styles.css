@@ -146,6 +146,7 @@ form button { background: var(--accent); color: var(--surface); border-color: va
 .refs { display: flex; gap: 5px; padding: 2px 7px; overflow: auto; white-space: nowrap; }
 .ref { font-size: .65rem; padding: 2px 6px; border-radius: 4px; }
 .branch { background: var(--subtle); color: var(--accent); border: 1px solid var(--accent); }
+.pull-request { flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--border); background: var(--subtle); color: var(--accent); }
 .tag { border: 1px dashed currentColor; color: var(--muted); }
 .notice { color: var(--muted); font-size: .8rem; }
 .commit-message { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; padding: 14px 0; border-bottom: 1px solid var(--border); }
