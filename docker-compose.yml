@@ -2,7 +2,7 @@ services:
   app:
     build: .
     ports:
-      - "127.0.0.1:${APP_PORT:-8080}:8000"
+      - "${APP_PORT:-8080}:8000"
     environment:
       DATA_DIR: /data
       BACKUPS_DIR: /backups
