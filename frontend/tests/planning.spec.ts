@@ -12,6 +12,29 @@ async function setup(page: Page) {
   await page.route('**/api/projects/*/tags', r => r.fulfill({ json: [{ name: 'v1.0', sha: 'aaaaaaa' }] }));
 }
 
+test('el ID persistente identifica objetivos con el mismo título en lista y Kanban', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [
+    { ...goal, id: 37 }, { ...goal, id: 142, status: 'done' },
+  ] }));
+  await page.goto('/');
+  await openFirstProject(page);
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  for (const view of ['Lista', 'Kanban']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    for (const id of [37, 142]) {
+      const card = page.getByRole('article').filter({ has: page.getByText(`Objetivo #${id}`, { exact: true }) });
+      await expect(card).toHaveCount(1);
+      await expect(card.getByRole('heading', { name: goal.title, exact: true })).toBeVisible();
+    }
+  }
+  await page.reload();
+  await openFirstProject(page);
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await expect(page.getByText('Objetivo #37', { exact: true })).toBeVisible();
+  await expect(page.getByText('Objetivo #142', { exact: true })).toBeVisible();
+});
+
 test('CRUD de objetivos con campos explícitos, edición parcial, Kanban y DELETE 204', async ({ page }) => {
   await setup(page);
   let goals = [{ ...goal }];
