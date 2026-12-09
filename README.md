@@ -80,11 +80,11 @@ docker compose down
 
 ## Imagen automática con GitHub Actions
 
-`.github/workflows/docker-image.yml` ejecuta las pruebas Python y Ruff y, si pasan, construye y publica la imagen en GitHub Container Registry en cada push a `master` (no a `main`). No requiere secretos personalizados: usa el `GITHUB_TOKEN` automático con permiso `packages: write`. Las políticas del repositorio u organización deben permitir publicar paquetes.
+`.github/workflows/docker-image.yml` ejecuta las pruebas Python y Ruff y, si pasan, construye y publica la imagen en GitHub Container Registry en cada push a `main`. No requiere secretos personalizados: usa el `GITHUB_TOKEN` automático con permiso `packages: write`. Las políticas del repositorio u organización deben permitir publicar paquetes.
 
-Para este repositorio se generan `ghcr.io/one-18/project-viewer:master` y `ghcr.io/one-18/project-viewer:sha-<SHA completo del commit>`. La etiqueta `master` cambia; para fijar una revisión usa la etiqueta SHA o el digest. La imagen se construye para `linux/amd64`. La visibilidad y el acceso de lectura del paquete se gestionan en GitHub Packages; no se cambian desde el workflow.
+Para este repositorio se generan `ghcr.io/one-18/project-viewer:latest`, `ghcr.io/one-18/project-viewer:master` (compatibilidad) y `ghcr.io/one-18/project-viewer:sha-<SHA completo del commit>`. Las etiquetas `latest` y `master` cambian; para fijar una revisión usa la etiqueta SHA o el digest. La imagen se construye para `linux/amd64`. La visibilidad y el acceso de lectura del paquete se gestionan en GitHub Packages; no se cambian desde el workflow.
 
-Publicar una imagen no actualiza el contenedor que ya está funcionando. El workflow solo se ejecutará cuando esté incluido en un push a `master`; añadirlo o hacer un commit local no publica nada.
+Publicar una imagen no actualiza el contenedor que ya está funcionando. El workflow solo se ejecutará cuando esté incluido en un push a `main`; añadirlo o hacer un commit local no publica nada. Para actualizar un despliegue con `latest`, hay que descargar la imagen nueva y recrear el servicio (en Portainer, volver a descargar la imagen al actualizar el stack).
 
 ## Configuración
 
@@ -102,6 +102,7 @@ Editar localmente `.env` y volver a ejecutar `docker compose up -d`:
 | APP_PORT | 8080 | Puerto de publicación en localhost |
 | APP_PASSWORD_HASH | vacío | Sin autenticación si está vacío; hash scrypt si se activa |
 | COOKIE_SECURE | false | Usar true únicamente con HTTPS |
+| FORWARDED_ALLOW_IPS | 127.0.0.1 | IP del proxy de confianza vista por Uvicorn; no usar `*` |
 | GITHUB_TOKEN | vacío | Token de solo lectura para repositorios privados |
 | SYNC_INTERVAL_SECONDS | 900 | Intervalo de sincronización; mínimo 10 segundos |
 | BACKUPS_PATH | ./backups | Carpeta del host montada en `/backups`; debe existir y permitir acceso al UID 10001 |
@@ -183,7 +184,7 @@ No subir `.env` ni tokens a Git. Las variables del contenedor son visibles para 
 
 ### Acceso remoto
 
-No se configura exposición LAN ni Internet. Para acceso remoto se recomienda un proxy HTTPS en el mismo equipo, manteniendo el puerto de la app en loopback, con contraseña y `COOKIE_SECURE=true`. Preservar Host y reenviar el esquema mediante una configuración de proxy explícita: el comando predeterminado desactiva la confianza en cabeceras proxy. Para un proxy propio, ajustar el comando Uvicorn con `--proxy-headers --forwarded-allow-ips=<IP-del-proxy>`; nunca confiar en cabeceras procedentes de cualquier cliente. El control de origen debe seguir comparando el origen público correcto.
+No se configura exposición LAN ni Internet. Para acceso remoto se recomienda un proxy HTTPS, con contraseña y `COOKIE_SECURE=true`. El proxy debe preservar `Host` y enviar `X-Forwarded-Proto`. La imagen activa `--proxy-headers`, pero Uvicorn solo confía en las direcciones de `FORWARDED_ALLOW_IPS` (por defecto `127.0.0.1`); nunca usar `*`. Configurar la IP de origen del proxy tal como la ve el contenedor, no necesariamente su IP interna Docker. Por ejemplo, si el proxy llega desde `192.168.1.62`, establecer `FORWARDED_ALLOW_IPS=192.168.1.62` en el entorno del servicio (Compose o Portainer) y recrearlo. No requiere sustituir el comando de la imagen. Mantener el puerto en loopback si el proxy es local o restringir su acceso al proxy si está en otra máquina. El control de origen sigue comparando el origen público correcto; no se desactiva para resolver errores 403.
 
 En HTTP, contraseña y contenido viajan sin cifrar. No publicar sin autenticación en una red no confiable.
 

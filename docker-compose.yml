@@ -10,6 +10,7 @@ services:
       SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-900}
       APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     volumes:
       - project_data:/data
       - type: bind

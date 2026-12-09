@@ -58,6 +58,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
+            ${{ steps.image.outputs.name }}:latest
             ${{ steps.image.outputs.name }}:master
             ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
           labels: |
