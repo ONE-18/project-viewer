@@ -384,3 +384,15 @@ Las imágenes base tienen etiquetas de versión, no digest inmutable; sus parche
 ## Copia de seguridad
 
 Detener la aplicación antes de copiar TODO el contenido del volumen de datos (incluidos los archivos SQLite WAL si existiesen). Copiar también la configuración por un canal privado, separada del código. Restaurar con la aplicación detenida y conservar permisos de escritura para UID 10001. No copiar solo el archivo principal de SQLite mientras la aplicación escribe.
+
+### Tablas Markdown (GFM)
+
+Las notas, su vista previa y los demás contenidos que usan el renderizador Markdown compartido admiten tablas GitHub Flavored Markdown. Es necesaria una fila de separación entre encabezado y datos; `:---`, `---:` y `:---:` alinean las columnas a izquierda, derecha y centro. Para escribir una barra vertical dentro de una celda, escápala con una barra inversa. Los bloques de código se conservan como código, no se convierten en tablas.
+
+```markdown
+| Nombre | Cantidad |
+| :--- | ---: |
+| Elemento | 12 |
+```
+
+Las tablas anchas se desplazan horizontalmente dentro de su propio contenedor, que admite foco de teclado, sin ensanchar la página. El Markdown original no se modifica al visualizarlo ni editarlo. Se mantienen HTML arbitrario deshabilitado, filtrado de enlaces e imágenes remotas bloqueadas. El soporte GFM también reconoce sintaxis como tareas y tachado, sin habilitar HTML.

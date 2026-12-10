@@ -191,3 +191,11 @@ select:focus-visible { outline: 3px solid #5caa94; outline-offset: 3px; }
 :root[data-theme='dark'] .goal-card-done { --goal-status-color: #86efac; --goal-status-bg: #052e16; --goal-status-accent: #4ade80; }
 .planning-card.goal-card { border-inline-start: 4px solid var(--goal-status-accent); }
 .goal-status-badge { display: inline-flex; max-width: 100%; margin-bottom: 12px; padding: 4px 10px; border-radius: 999px; color: var(--goal-status-color); background: var(--goal-status-bg); font-size: .75rem; font-weight: 700; line-height: 1.5; }
+
+/* Tablas GFM: scroll local accesible, sin ensanchar la página. */
+.markdown-table { max-width: 100%; overflow-x: auto; margin-block: 1rem; border: 1px solid var(--border); border-radius: 8px; }
+.markdown-table:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.markdown-table table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+.markdown-table th, .markdown-table td { min-width: 8rem; overflow-wrap: normal; border: 1px solid var(--border); padding: 8px 12px; vertical-align: top; }
+.markdown-table th { background: var(--subtle); font-weight: 700; }
+.note-markdown input[type='checkbox'] { width: auto; margin-inline-end: .4rem; }

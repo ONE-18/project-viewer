@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { request } from './projects';
 
 export type Note = { id: number; project_id: number; title: string; content: string; created_at: string; updated_at: string; link_type: 'commit' | 'branch' | 'milestone' | 'goal' | null; link_target: string | null };
@@ -10,7 +11,7 @@ const empty: Fields = { title: '', content: '', link_type: null, link_target: nu
 const linkNames = { commit: 'Commit', branch: 'Rama', milestone: 'Hito', goal: 'Objetivo' };
 const date = (value: string) => new Date(value).toLocaleString('es');
 export function Preview({ content }: { content: string }) {
-  return <div className="note-markdown"><Markdown skipHtml components={{ img: ({ alt }) => <span className="notice">[Imagen bloqueada{alt ? `: ${alt}` : ''}]</span>, a: ({ href, children }) => href ? <a href={href} rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{content}</Markdown></div>;
+  return <div className="note-markdown"><Markdown skipHtml remarkPlugins={[remarkGfm]} components={{ table: ({ children }) => <div className="markdown-table" role="region" aria-label="Tabla Markdown" tabIndex={0}><table>{children}</table></div>, img: ({ alt }) => <span className="notice">[Imagen bloqueada{alt ? `: ${alt}` : ''}]</span>, a: ({ href, children }) => href ? <a href={href} rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{content}</Markdown></div>;
 }
 
 export function Notes({ projectId, initialContext }: { projectId: string | number; initialContext?: NoteContext }) {
