@@ -35,7 +35,7 @@ test('orden automático persiste por proyecto y agrupa estados en Lista y Kanban
     await expect(selector).toHaveValue('title_desc');
     await expect(notices).toHaveText([2, 0, 1, 3].map(i => `Objetivo #${ids[i]}`));
     await page.getByRole('button', { name: 'Kanban', exact: true }).click();
-    await expect(page.locator('.kanban-column > h4')).toHaveText(['En curso', 'Pendientes', 'Completados']);
+    await expect(page.locator('.kanban-column > h4')).toHaveText(['Pendientes', 'En curso', 'Completados']);
     await expect(page.getByRole('region', { name: 'Pendientes', exact: true }).locator('article > .notice')).toHaveText([0, 1].map(i => `Objetivo #${ids[i]}`));
     expect((await (await request.get('/api/projects/2/goal-order')).json()).mode).toBe('created_desc');
   } finally {
