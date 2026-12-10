@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request } from './projects';
-import type { NoteContext } from './notes';
+import { Preview, type NoteContext } from './notes';
 
 type Id = string | number;
 export type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null; created_at?: string | null };
@@ -109,7 +109,7 @@ export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'g
   function goalCard(goal: Goal) {
     const siblings = orderedGoals.filter(g => g.status === goal.status);
     const index = siblings.findIndex(g => sameId(g.id, goal.id));
-    const description = goal.description.trim() ? <details className="goal-description"><summary>Descripción</summary><p className="planning-description">{goal.description}</p></details> : null;
+    const description = goal.description.trim() ? <details className="goal-description"><summary>Descripción</summary><Preview content={goal.description} /></details> : null;
     return <article className="planning-card" key={goal.id}><p className="notice">Objetivo #{goal.id}</p><h4>{goal.title}</h4>{description}{goal.target_date && <p>Fecha objetivo: <time dateTime={goal.target_date}>{goal.target_date}</time></p>}<p>Hito: {milestones.find(m => sameId(m.id, goal.milestone_id))?.version || 'Sin hito'}</p><label>Estado de {goal.title}<select aria-label={`Estado de ${goal.title}`} disabled={busy} value={goal.status} onChange={e => void mutate(`goals/${encodeURIComponent(goal.id)}`, 'PATCH', { status: e.target.value })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="planning-actions">{order.mode === 'manual' && <><button aria-label={`Subir objetivo #${goal.id}`} disabled={busy || index === 0} onClick={() => moveGoal(goal, -1)}>Subir</button><button aria-label={`Bajar objetivo #${goal.id}`} disabled={busy || index === siblings.length - 1} onClick={() => moveGoal(goal, 1)}>Bajar</button></>}<button disabled={busy} onClick={() => onAddNote({ link_type: 'goal', link_target: String(goal.id) })}>Añadir nota</button><button disabled={busy} onClick={() => editGoal(goal)}>Editar objetivo</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el objetivo «${goal.title}»?`)) void mutate(`goals/${encodeURIComponent(goal.id)}`, 'DELETE'); }}>Eliminar objetivo</button></div></article>;
   }
   if (loading) return <p role="status">Cargando planificación…</p>;

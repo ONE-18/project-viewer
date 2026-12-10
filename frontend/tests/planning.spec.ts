@@ -148,7 +148,7 @@ test('cada descripción se puede desplegar y colapsar sin modificar el objetivo'
 
 test('editar un objetivo plegado conserva la descripción completa sin recortes', async ({ page }) => {
   await setup(page);
-  const content = 'Primera línea\n\n' + '<script>texto literal</script> ' + 'Detalle '.repeat(400);
+  const content = '# Primera línea\n\n<script>texto literal</script>\n\n' + 'Detalle '.repeat(400);
   await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [{ ...goal, description: content }] }));
   await page.goto('/');
   await openFirstProject(page);
@@ -158,7 +158,8 @@ test('editar un objetivo plegado conserva la descripción completa sin recortes'
   await expect(page.getByRole('textbox', { name: 'Descripción', exact: true })).toHaveValue(content);
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   await page.locator('summary').click();
-  await expect(page.locator('.goal-description .planning-description')).toHaveText(content);
+  await expect(page.locator('.goal-description .note-markdown').getByRole('heading', { name: 'Primera línea', exact: true })).toBeVisible();
+  await expect(page.locator('.goal-description .note-markdown > p')).toHaveText('Detalle '.repeat(400));
   await expect(page.locator('.goal-description script')).toHaveCount(0);
 });
 
