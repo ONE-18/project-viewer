@@ -252,6 +252,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     return a.localeCompare(b);
   });
   return <>
+    {path === '/' && <div className="page-intro"><p className="eyebrow">TU ESPACIO DE TRABAJO</p><h2>Tus proyectos</h2><p>Una mirada clara a lo que estás construyendo.</p></div>}
     <section id="project-tools" aria-label="Añadir proyectos" hidden={!showTools}>
     <form className="add-project" onSubmit={event => void add(event)}><label htmlFor="repo-url">URL de GitHub</label><div><input id="repo-url" type="url" required placeholder="https://github.com/propietario/repositorio" value={url} onChange={event => { setUrl(event.target.value); setAccountPreview(null); setImportResult(null); setActionError(''); }} disabled={busy} /><button type="submit" disabled={busy}>Añadir proyecto</button></div></form>
     {accountPreview && <section className="state-panel" aria-labelledby="account-import-heading">

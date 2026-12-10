@@ -107,7 +107,6 @@ function App() {
       <main id="main">
         {authError && (!session?.auth_required || session.authenticated) && <p className="error-message" role="alert">{authError}</p>}
         {session?.auth_required && !session.authenticated && !loading && !error ? <section className="state-panel login-panel"><p className="eyebrow">ESPACIO PRIVADO</p><h2>Accede a tu espacio</h2><p>Introduce tu contraseña para ver tus proyectos.</p><form onSubmit={event => void login(event)}><label htmlFor="password">Contraseña</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} disabled={submitting} />{authError && <p className="error-message" role="alert">{authError}</p>}<button type="submit" disabled={submitting}>{submitting ? 'Accediendo…' : 'Entrar'}</button></form></section> : <>
-        <div className="page-intro"><p className="eyebrow">TU ESPACIO DE TRABAJO</p><h2>Tus proyectos</h2><p>Una mirada clara a lo que estás construyendo.</p></div>
         {loading ? <div className="state-panel" role="status">Cargando tu espacio…</div>
           : error ? <div className="state-panel" role="alert"><h3>No se ha podido cargar</h3><p>{error}</p><button onClick={() => void load()}>Reintentar</button></div>
             : session && <>{showBackups && <Backups onImported={imported} />}<Projects key={projectsVersion} projects={projects} showTools={showProjectTools} /></>}
