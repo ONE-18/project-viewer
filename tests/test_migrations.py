@@ -21,7 +21,7 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         row = connection.execute(text("SELECT name, sync_status FROM projects")).one()
         assert tuple(row) == ("existing", "pending")
         assert "last_synced_at" in {c["name"] for c in inspect(connection).get_columns("projects")}
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0010"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0011"
         columns = {c["name"]: c for c in inspect(connection).get_columns("projects")}
         assert columns["repo_created_at"]["nullable"]
         assert columns["last_commit_at"]["nullable"]
@@ -94,4 +94,25 @@ def test_pr_head_upgrade_preserves_legacy_cache(tmp_path):
         connection.execute(text("UPDATE pull_requests SET head_sha=:sha"), {"sha": "b" * 40})
         command.downgrade(config, "0008")
         assert connection.execute(text("SELECT number FROM pull_requests")).scalar() == 7
+    engine.dispose()
+
+
+def test_goal_order_upgrade_from_0010_preserves_existing_rows(tmp_path):
+    config = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    engine = create_engine(f"sqlite:///{tmp_path / 'goal-order.sqlite3'}")
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0010")
+        connection.execute(text("INSERT INTO projects (id,name,repo_url,created_at) "
+                                "VALUES (1,'repo','https://github.com/owner/repo.git','2026-01-01')"))
+        connection.execute(text("INSERT INTO goals (id,project_id,title,created_at) VALUES "
+                                "(1,1,'legacy',NULL),(2,1,'dated','2026-01-02')"))
+        before = connection.execute(text("SELECT * FROM goals ORDER BY id")).all()
+        command.upgrade(config, "head")
+        assert "goal_order" in inspect(connection).get_table_names()
+        assert connection.execute(text("SELECT * FROM goal_order")).all() == []
+        assert connection.execute(text("SELECT * FROM goals ORDER BY id")).all() == before
+        command.downgrade(config, "0010")
+        assert "goal_order" not in inspect(connection).get_table_names()
+        assert connection.execute(text("SELECT * FROM goals ORDER BY id")).all() == before
     engine.dispose()

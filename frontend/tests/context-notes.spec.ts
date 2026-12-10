@@ -13,6 +13,7 @@ for (const origin of ['commit', 'goal', 'milestone'] as const) {
     await page.route('**/api/projects/*/graph?*', r => r.fulfill({ json: { commits: [commit], branches: ['main'], tags: [], truncated: false } }));
     await page.route('**/api/projects/1/commits/*', r => r.fulfill({ json: { ...commit, files: [], files_truncated: false } }));
     await page.route('**/api/projects/*/goals', r => r.fulfill({ json: goals }));
+  await page.route('**/api/projects/*/goal-order', r => r.fulfill({ json: { mode: 'created_desc', goal_ids: [], revision: 0 } }));
     await page.route('**/api/projects/*/milestones', r => r.fulfill({ json: milestones }));
     await page.route('**/api/projects/*/tags', r => r.fulfill({ json: [] }));
     let writes = 0;

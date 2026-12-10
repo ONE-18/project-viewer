@@ -59,7 +59,8 @@ def test_export_all_logical_data_and_metadata_only(backup_client):
     assert len(data["projects"]) == 1 and len(data["notes"]) == 6
     assert data["notes"][3]["link_target"] == "a" * 40
     assert data["notes"][0]["created_at"].startswith("2026-01-02T03:04:05")
-    assert set(data["projects"][0]) == {"id", "name", "repo_url", "created_at"}
+    assert set(data["projects"][0]) == {"id", "name", "repo_url", "created_at", "goal_order"}
+    assert data["projects"][0]["goal_order"] == {"mode": "created_desc", "manual_ids": []}
     assert set(data["goals"][0]) == {"id", "project_id", "title", "description", "status",
                                      "target_date", "milestone_id", "created_at"}
     assert not any(secret in path.read_text() for secret in ["PRIVATE ERROR", "password", "sessions", "github_token", "sync_status"])
@@ -323,3 +324,68 @@ def test_all_routes_require_auth_and_missing_directory_is_not_startup_failure(tm
             response = getattr(client, method)(f"/api/backups{endpoint}", **({"json": body} if method == "post" else {}))
             assert response.status_code == 503
             assert str(tmp_path) not in response.text
+
+
+@pytest.mark.parametrize("mode", ["manual", "created_asc", "created_desc", "title_asc", "title_desc"])
+def test_goal_order_backup_roundtrip(backup_client, mode):
+    from app.models import GoalOrder
+    client, directory = backup_client
+    seed(client)
+    with Session(client.app.state.engine) as db:
+        db.add(Goal(id=61, project_id=40, title="Segundo", status="done"))
+        db.add(GoalOrder(project_id=40, mode=mode, revision=9,
+                         manual_ids=[61, 60] if mode == "manual" else []))
+        db.commit()
+    name = client.post("/api/backups/export").json()["name"]
+    data = json.loads((directory / name).read_text())
+    assert data["projects"][0]["goal_order"] == {
+        "mode": mode, "manual_ids": [61, 60] if mode == "manual" else []}
+    data["projects"][0]["repo_url"] = "https://github.com/owner/restored.git"
+    (directory / "ordered.json").write_text(json.dumps(data))
+    preview = client.post("/api/backups/preview", json={"name": "ordered.json"})
+    assert preview.status_code == 200
+    result = client.post("/api/backups/import", json={"confirmation_id": preview.json()["confirmation_id"]})
+    assert result.status_code == 200
+    with Session(client.app.state.engine) as db:
+        project = db.query(Project).filter(Project.id != 40).one()
+        order = db.get(GoalOrder, project.id)
+        assert order.mode == mode
+        assert order.revision == 0
+        goals = {g.title: g.id for g in db.query(Goal).filter_by(project_id=project.id)}
+        assert order.manual_ids == ([goals["Segundo"], goals["Objetivo"]] if mode == "manual" else [])
+        assert db.get(GoalOrder, 40).revision == 9
+
+
+@pytest.mark.parametrize("order", [
+    {"mode": "manual", "manual_ids": [60, 60]},
+    {"mode": "manual", "manual_ids": [999]},
+    {"mode": "manual", "manual_ids": []},
+    {"mode": "title_asc", "manual_ids": [60]},
+    {"mode": "unknown", "manual_ids": []},
+])
+def test_backup_rejects_invalid_goal_order(backup_client, order):
+    client, directory = backup_client
+    seed(client)
+    name = client.post("/api/backups/export").json()["name"]
+    data = json.loads((directory / name).read_text())
+    data["projects"][0]["goal_order"] = order
+    (directory / "invalid-order.json").write_text(json.dumps(data))
+    assert client.post("/api/backups/preview", json={"name": "invalid-order.json"}).status_code == 422
+
+
+def test_legacy_backup_without_goal_order_uses_default(backup_client):
+    client, directory = backup_client
+    seed(client)
+    name = client.post("/api/backups/export").json()["name"]
+    data = json.loads((directory / name).read_text())
+    data["projects"][0].pop("goal_order")
+    data["projects"][0]["repo_url"] = "https://github.com/owner/legacy.git"
+    (directory / "legacy-order.json").write_text(json.dumps(data))
+    preview = client.post("/api/backups/preview", json={"name": "legacy-order.json"})
+    assert preview.status_code == 200
+    assert client.post("/api/backups/import", json={"confirmation_id": preview.json()["confirmation_id"]}).status_code == 200
+    with Session(client.app.state.engine) as db:
+        project = db.query(Project).filter(Project.id != 40).one()
+        id = project.id
+    result = client.get(f"/api/projects/{id}/goal-order").json()
+    assert result["mode"] == "created_desc"

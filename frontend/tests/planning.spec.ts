@@ -8,6 +8,7 @@ async function setup(page: Page) {
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project, { ...project, id: '2', name: 'otro/repo' }] }));
   await page.route('**/api/projects/*/goals', r => r.fulfill({ json: [goal] }));
+  await page.route('**/api/projects/*/goal-order', r => r.fulfill({ json: { mode: 'created_desc', goal_ids: [], revision: 0 } }));
   await page.route('**/api/projects/*/milestones', r => r.fulfill({ json: [milestone] }));
   await page.route('**/api/projects/*/tags', r => r.fulfill({ json: [{ name: 'v1.0', sha: 'aaaaaaa' }] }));
 }

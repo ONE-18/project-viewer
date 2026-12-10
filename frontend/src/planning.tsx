@@ -5,6 +5,9 @@ import type { NoteContext } from './notes';
 type Id = string | number;
 export type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null; created_at?: string | null };
 export type Milestone = { id: Id; project_id: Id; version: string; description: string; target_date: string | null; tag_name: string | null; total_goals: number; completed_goals: number; progress: number };
+type OrderMode = 'created_desc' | 'created_asc' | 'title_asc' | 'title_desc' | 'manual';
+type GoalOrder = { mode: OrderMode; goal_ids: number[]; revision: number };
+const orderLabels: Record<OrderMode, string> = { created_desc: 'Creación: recientes primero', created_asc: 'Creación: antiguos primero', title_asc: 'Alfabético: A–Z', title_desc: 'Alfabético: Z–A', manual: 'Manual' };
 type GoalFields = Omit<Goal, 'id' | 'project_id' | 'created_at'>;
 type MilestoneFields = Pick<Milestone, 'version' | 'description' | 'target_date' | 'tag_name'>;
 const emptyMilestone: MilestoneFields = { version: '', description: '', target_date: null, tag_name: null };
@@ -27,6 +30,7 @@ function compareGoals(a: Goal, b: Goal) {
 
 export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'goals' | 'milestones'; onAddNote: (context: NoteContext) => void }) {
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [order, setOrder] = useState<GoalOrder>({ mode: 'created_desc', goal_ids: [], revision: 0 });
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -44,12 +48,12 @@ export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'g
   const [tagsRetry, setTagsRetry] = useState(0);
   const base = `projects/${encodeURIComponent(projectId)}`;
   async function refresh(signal?: AbortSignal) {
-    const [g, m] = await Promise.all([request<Goal[]>(`${base}/goals`, { signal }), request<Milestone[]>(`${base}/milestones`, { signal })]);
-    if (!signal?.aborted) { setGoals(g); setMilestones(m); }
+    const [g, m, o] = await Promise.all([request<Goal[]>(`${base}/goals`, { signal }), request<Milestone[]>(`${base}/milestones`, { signal }), request<GoalOrder>(`${base}/goal-order`, { signal })]);
+    if (!signal?.aborted) { setGoals(g); setMilestones(m); setOrder(o); }
   }
   useEffect(() => {
     const abort = new AbortController();
-    setLoading(true); setError('');
+    setLoading(true); setError(''); setActionError('');
     void refresh(abort.signal).catch(e => { if (!abort.signal.aborted) setError(e.message); }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
   }, [projectId, retry]);
@@ -90,19 +94,38 @@ export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'g
     const body = editingGoal === 'new' ? fields : Object.fromEntries(Object.entries(fields).filter(([key, value]) => key === 'milestone_id' ? !sameId(value as Id | null, editingGoal.milestone_id) : value !== editingGoal[key as keyof GoalFields]));
     void mutate(editingGoal === 'new' ? 'goals' : `goals/${encodeURIComponent(editingGoal.id)}`, editingGoal === 'new' ? 'POST' : 'PATCH', body, () => setEditingGoal(null));
   }
+  function moveGoal(goal: Goal, direction: -1 | 1) {
+    // Use the entire unfiltered collection. Moving never deletes hidden goals.
+    const siblings = orderedGoals.filter(g => g.status === goal.status);
+    const index = siblings.findIndex(g => sameId(g.id, goal.id));
+    const neighbor = siblings[index + direction];
+    if (!neighbor) return;
+    const ids = orderedGoals.map(g => Number(g.id));
+    const a = ids.indexOf(Number(goal.id));
+    const b = ids.indexOf(Number(neighbor.id));
+    [ids[a], ids[b]] = [ids[b], ids[a]];
+    void mutate('goal-order', 'PUT', { mode: 'manual', revision: order.revision, goal_ids: ids });
+  }
   function goalCard(goal: Goal) {
+    const siblings = orderedGoals.filter(g => g.status === goal.status);
+    const index = siblings.findIndex(g => sameId(g.id, goal.id));
     const description = goal.description.trim() ? <details className="goal-description"><summary>Descripción</summary><p className="planning-description">{goal.description}</p></details> : null;
-    return <article className="planning-card" key={goal.id}><p className="notice">Objetivo #{goal.id}</p><h4>{goal.title}</h4>{description}{goal.target_date && <p>Fecha objetivo: <time dateTime={goal.target_date}>{goal.target_date}</time></p>}<p>Hito: {milestones.find(m => sameId(m.id, goal.milestone_id))?.version || 'Sin hito'}</p><label>Estado de {goal.title}<select aria-label={`Estado de ${goal.title}`} disabled={busy} value={goal.status} onChange={e => void mutate(`goals/${encodeURIComponent(goal.id)}`, 'PATCH', { status: e.target.value })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="planning-actions"><button disabled={busy} onClick={() => onAddNote({ link_type: 'goal', link_target: String(goal.id) })}>Añadir nota</button><button disabled={busy} onClick={() => editGoal(goal)}>Editar objetivo</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el objetivo «${goal.title}»?`)) void mutate(`goals/${encodeURIComponent(goal.id)}`, 'DELETE'); }}>Eliminar objetivo</button></div></article>;
+    return <article className="planning-card" key={goal.id}><p className="notice">Objetivo #{goal.id}</p><h4>{goal.title}</h4>{description}{goal.target_date && <p>Fecha objetivo: <time dateTime={goal.target_date}>{goal.target_date}</time></p>}<p>Hito: {milestones.find(m => sameId(m.id, goal.milestone_id))?.version || 'Sin hito'}</p><label>Estado de {goal.title}<select aria-label={`Estado de ${goal.title}`} disabled={busy} value={goal.status} onChange={e => void mutate(`goals/${encodeURIComponent(goal.id)}`, 'PATCH', { status: e.target.value })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><div className="planning-actions">{order.mode === 'manual' && <><button aria-label={`Subir objetivo #${goal.id}`} disabled={busy || index === 0} onClick={() => moveGoal(goal, -1)}>Subir</button><button aria-label={`Bajar objetivo #${goal.id}`} disabled={busy || index === siblings.length - 1} onClick={() => moveGoal(goal, 1)}>Bajar</button></>}<button disabled={busy} onClick={() => onAddNote({ link_type: 'goal', link_target: String(goal.id) })}>Añadir nota</button><button disabled={busy} onClick={() => editGoal(goal)}>Editar objetivo</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el objetivo «${goal.title}»?`)) void mutate(`goals/${encodeURIComponent(goal.id)}`, 'DELETE'); }}>Eliminar objetivo</button></div></article>;
   }
   if (loading) return <p role="status">Cargando planificación…</p>;
   if (error) return <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar planificación</button></div>;
-  const orderedGoals = [...goals].sort(compareGoals);
+  const ranks = new Map(order.goal_ids.map((id, i) => [String(id), i]));
+  const orderedGoals = [...goals].sort((a, b) => {
+    const priority = { in_progress: 0, pending: 1, done: 2 };
+    return priority[a.status] - priority[b.status] || (ranks.get(String(a.id)) ?? ranks.size) - (ranks.get(String(b.id)) ?? ranks.size) || compareGoals(a, b);
+  });
   return <section className="planning" aria-label={tab === 'goals' ? 'Objetivos del proyecto' : 'Hitos del proyecto'} aria-busy={busy}>
-    {actionError && <p className="error-message" role="alert">{actionError} Puedes volver a intentarlo.</p>}
+    {actionError && <p className="error-message" role="alert">{actionError} Puedes volver a intentarlo. <button disabled={busy} onClick={() => setRetry(r => r + 1)}>Actualizar planificación</button></p>}
     {busy && <p role="status">Guardando planificación…</p>}
     {tab === 'goals' ? <><div className="planning-actions"><h3>Objetivos</h3><button disabled={busy} onClick={() => editGoal('new')}>Nuevo objetivo</button><div role="group" aria-label="Vista de objetivos"><button aria-pressed={view === 'list'} onClick={() => setView('list')}>Lista</button><button aria-pressed={view === 'kanban'} onClick={() => setView('kanban')}>Kanban</button></div></div>
+    <div className="planning-order"><label>Orden de objetivos<select aria-label="Orden de objetivos" aria-describedby="goal-order-help" disabled={busy} value={order.mode} onChange={e => void mutate('goal-order', 'PUT', { mode: e.target.value, revision: order.revision })}>{Object.entries(orderLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><p id="goal-order-help" className="notice">Siempre En curso → Pendientes → Completados. Elegir un orden automático borra la disposición manual anterior; Manual parte del orden que ves. Se guarda para este proyecto.</p></div>
     {editingGoal && <form className="planning-form" aria-label="Formulario de objetivo" onSubmit={saveGoal}><label>Título<input autoFocus required maxLength={200} value={goalFields.title} onChange={e => setGoalFields({ ...goalFields, title: e.target.value })} /></label><label>Descripción<textarea maxLength={20000} value={goalFields.description} onChange={e => setGoalFields({ ...goalFields, description: e.target.value })} /></label><label>Estado<select aria-label="Estado" value={goalFields.status} onChange={e => setGoalFields({ ...goalFields, status: e.target.value as Goal['status'] })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Fecha objetivo<input type="date" value={goalFields.target_date || ''} onChange={e => setGoalFields({ ...goalFields, target_date: e.target.value || null })} /></label><label>Hito<select aria-label="Hito" value={goalFields.milestone_id ?? ''} onChange={e => setGoalFields({ ...goalFields, milestone_id: milestones.find(m => sameId(m.id, e.target.value))?.id ?? null })}><option value="">Sin hito</option>{milestones.map(m => <option key={m.id} value={m.id}>{m.version}</option>)}</select></label><div className="planning-actions"><button disabled={busy} type="submit">Guardar objetivo</button><button disabled={busy} type="button" onClick={() => setEditingGoal(null)}>Cancelar</button></div></form>}
-    {!goals.length ? <p>Todavía no hay objetivos.</p> : view === 'list' ? <div className="goal-list">{orderedGoals.map(goalCard)}</div> : <div className="kanban">{Object.entries(statuses).map(([status, label]) => <section className="kanban-column" key={status} aria-label={label}><h4>{label}</h4>{orderedGoals.filter(g => g.status === status).map(goalCard)}</section>)}</div>}</> : <>
+    {!goals.length ? <p>Todavía no hay objetivos.</p> : view === 'list' ? <div className="goal-list">{orderedGoals.map(goalCard)}</div> : <div className="kanban">{(['in_progress', 'pending', 'done'] as const).map(status => <section className="kanban-column" key={status} aria-label={statuses[status]}><h4>{statuses[status]}</h4>{orderedGoals.filter(g => g.status === status).map(goalCard)}</section>)}</div>}</> : <>
       <div className="planning-actions"><h3>Hitos</h3><button disabled={busy} onClick={() => editMilestone('new')}>Nuevo hito</button></div>
       {tagsLoading && <p role="status">Cargando tags…</p>}
       {tagsError && <div className="notice" role="alert"><p>Tags no disponibles: {tagsError}. Puedes guardar los metadatos sin asociar un tag.</p><button onClick={() => setTagsRetry(r => r + 1)}>Reintentar tags</button></div>}

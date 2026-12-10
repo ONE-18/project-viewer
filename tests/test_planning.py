@@ -344,7 +344,7 @@ def test_migration_preserves_phase_b_and_enforces_constraints(planning):
             assert connection.execute(text("SELECT count(*) FROM projects")).scalar() == 2
             assert "goals" not in inspect(connection).get_table_names()
             command.upgrade(config, "head")
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0010"
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0011"
             assert connection.execute(text("SELECT count(*) FROM projects")).scalar() == 2
             assert inspect(connection).get_check_constraints("goals")
             assert len(inspect(connection).get_foreign_keys("goals")) == 2
@@ -367,3 +367,126 @@ def test_migration_preserves_phase_b_and_enforces_constraints(planning):
             assert connection.execute(text("SELECT milestone_id FROM goals")).scalar() is None
             assert connection.execute(text("SELECT count(*) FROM goals")).scalar() == 1
             connection.commit()
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ("created_desc", [3, 2, 1, 4, 5]),
+    ("created_asc", [3, 1, 2, 4, 5]),
+    ("title_asc", [3, 4, 2, 1, 5]),
+    ("title_desc", [3, 1, 2, 4, 5]),
+])
+def test_goal_order_automatic_modes_group_states_and_preserve_null_dates(planning, mode, expected):
+    with planning() as (client, app):
+        from app.models import Goal
+        with Session(app.state.engine) as db:
+            for id, title, status, created in [
+                (1, "Zeta", "pending", datetime(2026, 1, 1)),
+                (2, "Beta", "pending", datetime(2026, 2, 1)),
+                (3, "Active", "in_progress", None),
+                (4, "Alpha", "pending", None),
+                (5, "Done", "done", datetime(2026, 3, 1)),
+            ]:
+                db.add(Goal(id=id, project_id=1, title=title, status=status, created_at=created))
+            db.commit()
+        base = "/api/projects/1/goal-order"
+        response = client.get(base)
+        assert response.status_code == 200
+        state = response.json()
+        assert state["mode"] == "created_desc"
+        response = client.put(base, json={"mode": mode, "revision": state["revision"]})
+        assert response.status_code == 200
+        assert response.json()["goal_ids"] == expected
+        assert client.get(base).json() == response.json()
+        assert [g["created_at"] for g in client.get("/api/projects/1/goals").json()][2:4] == [None, None]
+    with planning() as (client, _app):
+        assert client.get(base).json()["mode"] == mode
+        assert client.get(base).json()["goal_ids"] == expected
+
+
+@pytest.mark.parametrize("automatic", ["created_desc", "created_asc", "title_asc", "title_desc"])
+def test_manual_order_is_replaced_by_every_automatic_mode(planning, automatic):
+    with planning() as (client, app):
+        base = "/api/projects/1"
+        for title, status in [("Zeta", "pending"), ("Alpha", "pending"), ("Active", "in_progress"), ("Done", "done")]:
+            assert client.post(base + "/goals", json={"title": title, "status": status}).status_code == 201
+        url = base + "/goal-order"
+        def put(mode, ids=None):
+            state = client.get(url).json()
+            response = client.put(url, json={"mode": mode, "revision": state["revision"],
+                                            **({"goal_ids": ids} if ids is not None else {})})
+            assert response.status_code == 200, response.text
+            return response.json()
+        visible = client.get(url).json()["goal_ids"]
+        assert put("manual")["goal_ids"] == visible
+        assert put("manual", [4, 1, 3, 2])["goal_ids"] == [3, 1, 2, 4]
+        state = put(automatic)
+        with app.state.engine.connect() as connection:
+            assert connection.execute(text("SELECT manual_ids FROM goal_order")).scalar() == "[]"
+        assert put("manual")["goal_ids"] == state["goal_ids"]
+    with planning() as (client, _app):
+        assert client.get(url).json()["goal_ids"] == state["goal_ids"]
+        assert client.get("/api/projects/2/goal-order").json() == {"mode": "created_desc", "revision": 0, "goal_ids": []}
+
+
+@pytest.mark.parametrize("ids", [[], [1], [1, 1], [1, 3], [1, 2, 3]])
+def test_goal_order_rejects_partial_duplicate_or_foreign_lists_atomically(planning, ids):
+    with planning() as (client, _app):
+        for project, title in [(1, "visible"), (1, "hidden by filter"), (2, "foreign")]:
+            client.post(f"/api/projects/{project}/goals", json={"title": title})
+        url = "/api/projects/1/goal-order"
+        before = client.get(url).json()
+        response = client.put(url, json={"mode": "manual", "revision": 0, "goal_ids": ids})
+        assert response.status_code == 409
+        assert client.get(url).json() == before
+        assert len(client.get("/api/projects/1/goals").json()) == 2
+
+
+def test_goal_order_revisions_auth_scope_validation_and_goal_lifecycle(planning):
+    with planning() as (client, _app):
+        url = "/api/projects/1/goal-order"
+        client.post("/api/projects/1/goals", json={"title": "First"})
+        assert client.put(url, json={"mode": "manual", "revision": 0}).status_code == 200
+        state = client.get(url).json()
+        assert client.put(url, json={"mode": "title_desc", "revision": 0}).status_code == 409
+        assert client.get(url).json() == state
+        for body in [{"mode": "other", "revision": 1}, {"mode": "manual", "revision": True},
+                     {"mode": "manual", "revision": 1, "goal_ids": [True]},
+                     {"mode": "created_asc", "revision": 1, "goal_ids": [1]}]:
+            assert client.put(url, json=body).status_code == 422
+        assert client.get("/api/projects/999/goal-order").status_code == 404
+        assert client.put("/api/projects/999/goal-order", json={"mode": "manual", "revision": 0}).status_code == 404
+        client.post("/api/projects/1/goals", json={"title": "Second"})
+        assert client.get(url).json()["goal_ids"] == [1, 2]
+        client.patch("/api/projects/1/goals/2", json={"status": "in_progress"})
+        assert client.get(url).json()["goal_ids"] == [2, 1]
+        client.delete("/api/projects/1/goals/1")
+        assert client.get(url).json()["goal_ids"] == [2]
+        client.headers.pop("authorization")
+        assert client.get(url).status_code == 401
+        assert client.put(url, json={"mode": "manual", "revision": 1}).status_code == 401
+
+
+def test_deleted_goal_id_reuse_does_not_restore_manual_position(planning):
+    with planning() as (client, app):
+        base = "/api/projects/1"
+        for title in ("First", "Second"):
+            assert client.post(base + "/goals", json={"title": title}).status_code == 201
+        url = base + "/goal-order"
+        response = client.put(url, json={"mode": "manual", "revision": 0,
+                                         "goal_ids": [2, 1]})
+        assert response.status_code == 200
+        previous = response.json()
+        assert previous["goal_ids"] == [2, 1]
+        assert client.delete(base + "/goals/2").status_code == 204
+        response = client.post(base + "/goals", json={"title": "New"})
+        assert response.status_code == 201
+        assert response.json()["id"] == 2  # SQLite reuses the deleted highest ID.
+        state = client.get(url).json()
+        assert state["goal_ids"] == [1, 2]
+        assert state["mode"] == "manual"
+        assert state["revision"] == previous["revision"] + 1
+        with app.state.engine.connect() as connection:
+            assert connection.execute(text("SELECT manual_ids FROM goal_order")).scalar() == "[1]"
+        assert client.put(url, json={"mode": "manual", "revision": previous["revision"],
+                                     "goal_ids": [2, 1]}).status_code == 409
+        assert client.get(url).json() == state

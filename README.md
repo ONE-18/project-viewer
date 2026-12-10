@@ -56,7 +56,7 @@ Título obligatorio, hasta 200 caracteres; contenido hasta 100 000 caracteres. A
 Dentro de cada proyecto, la planificación es local y no crea issues, releases ni tags en GitHub. Se puede trabajar en objetivos e hitos aunque falle la sincronización de Git.
 
 - Objetivos: título, descripción, estado pendiente/en curso/hecho, fecha objetivo opcional e hito opcional. La vista Kanban permite cambiar el estado mediante controles accesibles; no requiere arrastrar tarjetas.
-- Lista ordena primero En curso, después Pendientes y al final Completados. Dentro de cada estado se muestran primero los más recientes por fecha de creación UTC; Kanban aplica ese mismo orden dentro de cada columna sin cambiar sus columnas. Las altas y los cambios de estado reordenan las tarjetas tras guardar, sin alterar su fecha de creación.
+- Por defecto, Lista ordena primero En curso, después Pendientes y al final Completados. Dentro de cada estado se muestran primero los más recientes por fecha de creación UTC; Kanban aplica ese mismo orden dentro de cada columna; sus columnas siguen En curso, Pendientes y Completados. Las altas y los cambios de estado reordenan las tarjetas tras guardar, sin alterar su fecha de creación.
 - Los nuevos objetivos reciben `created_at` del servidor (solo lectura). Los objetivos históricos sin fecha conservan `null`: no se inventa una fecha de migración. Dentro de cada estado, las fechas desconocidas quedan después de las conocidas y se ordenan por ID descendente, que también resuelve empates. Las copias nuevas conservan la fecha y las antiguas siguen admitiéndose sin ella.
 - Las descripciones de objetivos se muestran plegadas en Lista y Kanban. «Descripción» permite abrirlas y cerrarlas de forma independiente, también con Enter/Espacio. El texto se conserva completo para editarlo; los objetivos sin descripción no muestran el desplegable. El plegado es local a la vista y no se guarda en el servidor.
 - Hitos: versión (por ejemplo `v1.0`), descripción, fecha opcional y vínculo opcional a un tag ya descargado de Git.
@@ -67,6 +67,17 @@ Dentro de cada proyecto, la planificación es local y no crea issues, releases n
 - Fechas sin hora en formato `YYYY-MM-DD`; título y versión hasta 200 caracteres, descripciones hasta 20 000. Se rechazan títulos/versiones vacíos o estados desconocidos.
 
 API: `GET/POST /api/projects/{id}/goals` y `/milestones`; `PATCH/DELETE` sobre el identificador del objetivo o hito correspondiente. `GET /api/projects/{id}/tags` lista los tags locales. `PATCH` modifica solo los campos enviados; `null` elimina fechas o enlaces opcionales. `DELETE` correcto devuelve 204, sin cuerpo. Todas estas rutas respetan la autenticación configurada.
+
+
+### Orden de objetivos por proyecto
+
+El selector **Orden de objetivos** ofrece creación ascendente/descendente, alfabético A–Z/Z–A y Manual. Lista y Kanban mantienen los grupos **En curso → Pendientes → Completados**. Las fechas desconocidas siguen siendo `null` y quedan después de las conocidas en ambos sentidos; los empates y fechas desconocidas se resuelven por ID en el sentido elegido. El orden alfabético no distingue mayúsculas/minúsculas y usa el ID para resolver empates.
+
+**Manual** parte de la disposición automática visible; los botones **Subir/Bajar** permiten mover por teclado dentro del mismo estado, sin arrastrar. Activar cualquier modo automático borra la disposición manual persistida: volver a Manual no recupera la anterior. Los objetivos nuevos que aún no tienen posición aparecen al final de su estado. Los cambios de estado conservan la posición relativa almacenada, dentro de los grupos obligatorios.
+
+El modo y la disposición se guardan en SQLite por proyecto (migración aditiva `0011`), no solo en este navegador. `GET /api/projects/{id}/goal-order` devuelve `mode`, `revision` y `goal_ids`; `PUT` requiere `mode` y la última `revision`. Solo Manual admite `goal_ids`, que debe contener exactamente todos los objetivos del proyecto, sin duplicados: no se aceptan listas parciales procedentes de filtros ni objetivos ajenos. Los conflictos devuelven 409 sin sobrescribir el orden; **Actualizar planificación** permite recuperar la versión vigente. Las copias JSON incluyen el modo de orden y la disposición manual por proyecto. Al importar se remapean los IDs de los objetivos; los proyectos ya existentes se omiten sin cambiar su orden. Las copias antiguas sin esta información siguen admitiéndose y usan el orden predeterminado. La revisión de concurrencia comienza de nuevo en el proyecto importado; no se restaura desde la copia.
+
+Prueba focalizada de interfaz/API real: `frontend/tests/goal-ordering.spec.ts`, con `PLAYWRIGHT_GOAL_ORDER_WRITE=1` y origen desechable explícito (nunca puerto 8080). Requiere dos proyectos de prueba `ordering-one`/`ordering-two` con IDs 1/2 y sin objetivos; no debe ejecutarse contra datos habituales.
 
 ## Ejecutar
 

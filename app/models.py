@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -104,3 +104,13 @@ class Note(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     link_type: Mapped[str | None] = mapped_column(String(20))
     link_target: Mapped[str | None] = mapped_column(String(255))
+
+
+class GoalOrder(Base):
+    __tablename__ = "goal_order"
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(20), default="created_desc")
+    revision: Mapped[int] = mapped_column(default=0)
+    manual_ids: Mapped[list[int]] = mapped_column(JSON, default=list)

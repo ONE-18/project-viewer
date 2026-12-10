@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.git_service import BusyError, GitError
-from app.models import Goal, Milestone, Project
+from app.models import Goal, GoalOrder, Milestone, Project
 
 
 def strict_date(value):
@@ -53,6 +53,42 @@ class MilestoneCreate(BaseModel):
 class MilestonePatch(MilestoneCreate):
     version: PlanningLabel = ""
 
+
+
+OrderMode = Literal["created_desc", "created_asc", "title_asc", "title_desc", "manual"]
+
+
+class GoalOrderPut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: OrderMode
+    revision: Annotated[StrictInt, Field(ge=0)]
+    goal_ids: list[StrictInt] | None = None
+
+
+def ordered_goal_ids(goals, mode, manual_ids=()):
+    if mode == "manual":
+        ranks = {id: i for i, id in enumerate(manual_ids)}
+        ordered = sorted(goals, key=lambda g: (ranks.get(g.id, len(ranks)), g.id))
+    elif mode.startswith("title"):
+        ordered = sorted(goals, key=lambda g: (g.title.casefold(), g.id),
+                         reverse=mode == "title_desc")
+    else:
+        # Unknown historical dates stay last in either direction, never backfilled.
+        known = [g for g in goals if g.created_at is not None]
+        unknown = [g for g in goals if g.created_at is None]
+        ordered = sorted(known, key=lambda g: (g.created_at, g.id),
+                         reverse=mode == "created_desc")
+        ordered += sorted(unknown, key=lambda g: g.id, reverse=mode == "created_desc")
+    priority = {"in_progress": 0, "pending": 1, "done": 2}
+    return [g.id for g in sorted(ordered, key=lambda g: priority[g.status])]
+
+
+def serialize_goal_order(db, project_id):
+    order = db.get(GoalOrder, project_id)
+    mode = order.mode if order else "created_desc"
+    goals = db.scalars(select(Goal).where(Goal.project_id == project_id)).all()
+    return {"mode": mode, "revision": order.revision if order else 0,
+            "goal_ids": ordered_goal_ids(goals, mode, order.manual_ids if order else ())}
 
 def serialize_goal(goal):
     created = goal.created_at
@@ -122,6 +158,38 @@ def planning_router(app, require_auth):
         with Session(app.state.engine) as db:
             return read_tags(db, project_id)
 
+
+    @router.get("/goal-order")
+    def read_goal_order(project_id: int):
+        with Session(app.state.engine) as db:
+            get_project(db, project_id)
+            return serialize_goal_order(db, project_id)
+
+    @router.put("/goal-order")
+    def write_goal_order(project_id: int, body: GoalOrderPut):
+        with Session(app.state.engine) as db:
+            # Serialize SQLite writers before checking the revision: no lost updates.
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            get_project(db, project_id)
+            state = serialize_goal_order(db, project_id)
+            if body.revision != state["revision"]:
+                raise HTTPException(409, "El orden ha cambiado. Recarga antes de reintentar.")
+            if body.goal_ids is not None:
+                if body.mode != "manual":
+                    raise HTTPException(422, "La disposición solo se admite en modo Manual")
+                if (len(body.goal_ids) != len(state["goal_ids"])
+                        or set(body.goal_ids) != set(state["goal_ids"])):
+                    raise HTTPException(409, "Incluye todos los objetivos del proyecto, sin duplicados. Recarga antes de reintentar.")
+            order = db.get(GoalOrder, project_id)
+            if order is None:
+                order = GoalOrder(project_id=project_id)
+                db.add(order)
+            order.manual_ids = (body.goal_ids if body.goal_ids is not None else state["goal_ids"]) if body.mode == "manual" else []
+            order.mode = body.mode
+            order.revision = state["revision"] + 1
+            db.commit()
+            return serialize_goal_order(db, project_id)
+
     @router.get("/goals")
     def list_goals(project_id: int):
         with Session(app.state.engine) as db:
@@ -155,7 +223,13 @@ def planning_router(app, require_auth):
     @router.delete("/goals/{goal_id}", status_code=204)
     def delete_goal(project_id: int, goal_id: int):
         with Session(app.state.engine) as db:
+            # Keep deletion and order cleanup atomic with concurrent order writers.
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             db.delete(get_goal(db, project_id, goal_id))
+            order = db.get(GoalOrder, project_id)
+            if order is not None:
+                order.manual_ids = [id for id in order.manual_ids if id != goal_id]
+                order.revision += 1
             db.commit()
         return Response(status_code=204)
 
