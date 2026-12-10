@@ -21,7 +21,7 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         row = connection.execute(text("SELECT name, sync_status FROM projects")).one()
         assert tuple(row) == ("existing", "pending")
         assert "last_synced_at" in {c["name"] for c in inspect(connection).get_columns("projects")}
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0009"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0010"
         columns = {c["name"]: c for c in inspect(connection).get_columns("projects")}
         assert columns["repo_created_at"]["nullable"]
         assert columns["last_commit_at"]["nullable"]
@@ -37,6 +37,42 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         assert "repo_created_at" not in {c["name"] for c in inspect(connection).get_columns("projects")}
         assert connection.execute(text("SELECT name FROM projects")).scalar() == "existing"
         command.upgrade(config, "head")
+    engine.dispose()
+
+
+def test_goal_creation_date_upgrade_preserves_legacy_data_without_backfill(tmp_path):
+    root = Path(__file__).resolve().parent.parent
+    config = Config(str(root / "alembic.ini"))
+    engine = create_engine(f"sqlite:///{tmp_path / 'goal-date.sqlite3'}")
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "0009")
+        connection.execute(text("INSERT INTO projects (id,name,repo_url,created_at) "
+                                "VALUES (1,'repo','https://github.com/owner/repo.git','2026-01-01')"))
+        connection.execute(text("INSERT INTO milestones (id,project_id,version) VALUES (2,1,'v1')"))
+        connection.execute(text("INSERT INTO goals "
+            "(id,project_id,title,description,status,target_date,milestone_id) "
+            "VALUES (3,1,'Legacy','Details','in_progress','2027-01-01',2)"))
+        connection.execute(text("INSERT INTO notes "
+            "(id,project_id,title,content,created_at,updated_at,link_type,link_target) "
+            "VALUES (4,1,'Note','Body','2026-01-01','2026-01-01','goal','3')"))
+        tables = ("projects", "milestones", "goals", "notes")
+        before = {table: connection.execute(text(f"SELECT * FROM {table}")).all() for table in tables}
+        command.upgrade(config, "head")
+        columns = {c["name"]: c for c in inspect(connection).get_columns("goals")}
+        assert columns["created_at"]["nullable"]
+        assert columns["created_at"]["default"] is None
+        assert connection.execute(text("SELECT created_at FROM goals")).scalar() is None
+        assert tuple(connection.execute(text("SELECT id,project_id,title,description,status,target_date,milestone_id "
+                                             "FROM goals")).one()) == tuple(before["goals"][0])
+        for table in ("projects", "milestones", "notes"):
+            assert connection.execute(text(f"SELECT * FROM {table}")).all() == before[table]
+        command.downgrade(config, "0009")
+        assert "created_at" not in {c["name"] for c in inspect(connection).get_columns("goals")}
+        for table in tables:
+            assert connection.execute(text(f"SELECT * FROM {table}")).all() == before[table]
+        command.upgrade(config, "head")
+        assert connection.execute(text("SELECT created_at FROM goals")).scalar() is None
     engine.dispose()
 
 

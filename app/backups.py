@@ -27,7 +27,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.json", re.ASCII)
 FIELDS = {
     "projects": (Project, ("id", "name", "repo_url", "created_at")),
     "milestones": (Milestone, ("id", "project_id", "version", "description", "target_date", "tag_name")),
-    "goals": (Goal, ("id", "project_id", "title", "description", "status", "target_date", "milestone_id")),
+    "goals": (Goal, ("id", "project_id", "title", "description", "status", "target_date", "milestone_id", "created_at")),
     "notes": (Note, ("id", "project_id", "title", "content", "created_at", "updated_at", "link_type", "link_target")),
 }
 
@@ -78,6 +78,7 @@ class BackupGoal(StrictModel):
     status: Literal["pending", "in_progress", "done"]
     target_date: date | None
     milestone_id: Identifier | None
+    created_at: datetime | None = None
 
 
 class BackupNote(StrictModel):

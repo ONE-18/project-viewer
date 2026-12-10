@@ -56,6 +56,46 @@ def planning(tmp_path):
     return open_client
 
 
+def test_new_goal_has_server_utc_creation_timestamp(planning):
+    with planning() as (client, _app):
+        before = datetime.now(timezone.utc)
+        response = client.post("/api/projects/1/goals", json={"title": "Dated goal"})
+        after = datetime.now(timezone.utc)
+        assert response.status_code == 201
+        created = response.json()["created_at"]
+        assert created.endswith("+00:00")
+        assert before <= datetime.fromisoformat(created) <= after
+        assert client.get("/api/projects/1/goals").json()[0]["created_at"] == created
+
+
+@pytest.mark.parametrize("value", [None, "2020-01-02T03:04:05+00:00"])
+def test_goal_creation_timestamp_is_read_only_and_unchanged(planning, value):
+    with planning() as (client, app):
+        base = "/api/projects/1/goals"
+        assert client.post(base, json={"title": "Spoofed", "created_at": value}).status_code == 422
+        assert client.get(base).json() == []
+        goal = client.post(base, json={"title": "Original"}).json()
+        url = f"{base}/{goal['id']}"
+        assert client.patch(url, json={"title": "Spoofed", "created_at": value}).status_code == 422
+        assert client.get(base).json() == [goal]
+        for change in ({"title": "Edited", "description": "Details"},
+                       {"status": "in_progress"}, {"status": "done"}):
+            response = client.patch(url, json=change)
+            assert response.status_code == 200
+            assert response.json()["created_at"] == goal["created_at"]
+        with Session(app.state.engine) as db:
+            from app.models import Goal
+            db.add(Goal(project_id=1, title="Undated legacy goal"))
+            db.commit()
+        legacy = client.get(base).json()[1]
+        assert legacy["created_at"] is None
+        response = client.patch(f"{base}/{legacy['id']}", json={"status": "done", "title": "Edited legacy"})
+        assert response.status_code == 200
+        assert response.json()["created_at"] is None
+    with planning() as (client, _app):
+        assert [row["created_at"] for row in client.get(base).json()] == [goal["created_at"], None]
+
+
 def test_goal_crud_defaults_and_persistence(planning):
     with planning() as (client, _app):
         base = "/api/projects/1/goals"
@@ -65,7 +105,7 @@ def test_goal_crud_defaults_and_persistence(planning):
         goal = response.json()
         assert goal == {"id": 1, "project_id": 1, "title": "Primera meta",
                         "description": "", "status": "pending", "target_date": None,
-                        "milestone_id": None}
+                        "milestone_id": None, "created_at": goal["created_at"]}
         assert client.get(base).json() == [goal]
         response = client.patch(base + "/1", json={"status": "in_progress",
                                                      "description": "Detalle",
@@ -304,7 +344,7 @@ def test_migration_preserves_phase_b_and_enforces_constraints(planning):
             assert connection.execute(text("SELECT count(*) FROM projects")).scalar() == 2
             assert "goals" not in inspect(connection).get_table_names()
             command.upgrade(config, "head")
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0009"
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0010"
             assert connection.execute(text("SELECT count(*) FROM projects")).scalar() == 2
             assert inspect(connection).get_check_constraints("goals")
             assert len(inspect(connection).get_foreign_keys("goals")) == 2

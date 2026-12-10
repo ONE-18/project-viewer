@@ -1,5 +1,5 @@
 """Authenticated project planning; metadata is independent of repository availability."""
-from datetime import date
+from datetime import date, datetime, timezone
 import re
 from typing import Annotated, Literal
 
@@ -55,9 +55,13 @@ class MilestonePatch(MilestoneCreate):
 
 
 def serialize_goal(goal):
-    return {key: getattr(goal, key) for key in (
+    created = goal.created_at
+    if created is not None:
+        created = (created.replace(tzinfo=timezone.utc) if created.tzinfo is None
+                   else created.astimezone(timezone.utc))
+    return {**{key: getattr(goal, key) for key in (
         "id", "project_id", "title", "description", "status", "target_date", "milestone_id"
-    )}
+    )}, "created_at": created}
 
 
 def serialize_milestone(db, milestone):
@@ -131,7 +135,8 @@ def planning_router(app, require_auth):
             get_project(db, project_id)
             if body.milestone_id is not None:
                 get_milestone(db, project_id, body.milestone_id)
-            goal = Goal(project_id=project_id, **body.model_dump())
+            goal = Goal(project_id=project_id, created_at=datetime.now(timezone.utc),
+                        **body.model_dump())
             db.add(goal)
             db.commit()
             return serialize_goal(goal)

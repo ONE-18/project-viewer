@@ -60,10 +60,46 @@ def test_export_all_logical_data_and_metadata_only(backup_client):
     assert data["notes"][3]["link_target"] == "a" * 40
     assert data["notes"][0]["created_at"].startswith("2026-01-02T03:04:05")
     assert set(data["projects"][0]) == {"id", "name", "repo_url", "created_at"}
+    assert set(data["goals"][0]) == {"id", "project_id", "title", "description", "status",
+                                     "target_date", "milestone_id", "created_at"}
     assert not any(secret in path.read_text() for secret in ["PRIVATE ERROR", "password", "sessions", "github_token", "sync_status"])
     assert client.get("/api/backups").json() == {"files": [metadata]}
     second = client.post("/api/backups/export").json()
     assert second["name"] != metadata["name"]
+
+
+@pytest.mark.parametrize("date_mode", ["dated", "null", "missing"])
+def test_goal_creation_date_backup_roundtrip(backup_client, date_mode):
+    client, directory = backup_client
+    seed(client)
+    response = client.post("/api/projects/40/goals", json={"title": "New dated goal"})
+    assert response.status_code == 201
+    created = response.json()["created_at"]
+    name = client.post("/api/backups/export").json()["name"]
+    data = json.loads((directory / name).read_text())
+    assert data["version"] == 1
+    assert data["goals"][0]["created_at"] is None
+    assert data["goals"][1]["created_at"] == created
+    data["projects"][0]["repo_url"] = "https://github.com/owner/restored.git"
+    if date_mode != "dated":
+        for goal in data["goals"]:
+            if date_mode == "missing":
+                del goal["created_at"]
+            else:
+                goal["created_at"] = None
+    (directory / "dates.json").write_text(json.dumps(data))
+    response = client.post("/api/backups/preview", json={"name": "dates.json"})
+    assert response.status_code == 200
+    token = response.json()["confirmation_id"]
+    assert client.post("/api/backups/import", json={"confirmation_id": token}).status_code == 200
+    with Session(client.app.state.engine) as db:
+        project = db.query(Project).filter(Project.id != 40).one()
+        goals = db.query(Goal).filter_by(project_id=project.id).order_by(Goal.id).all()
+        assert goals[0].created_at is None
+        expected = datetime.fromisoformat(created).replace(tzinfo=None) if date_mode == "dated" else None
+        assert goals[1].created_at == expected
+    restored = client.get(f"/api/projects/{project.id}/goals").json()
+    assert [goal["created_at"] for goal in restored] == [None, created if date_mode == "dated" else None]
 
 
 def test_preview_roundtrip_remaps_links_and_skips_whole_duplicates(backup_client):
@@ -183,6 +219,8 @@ def test_unsafe_files_rejected(backup_client):
     lambda d: d["projects"][0].update(name="x" * 201),
     lambda d: d["projects"][0].update(created_at=123),
     lambda d: d["goals"][0].update(status="broken"),
+    lambda d: d["goals"][0].update(created_at=123),
+    lambda d: d["goals"][0].update(created_at="not-a-date"),
     lambda d: d["goals"][0].update(project_id=500),
     lambda d: d["goals"][0].update(milestone_id=500),
     lambda d: d["milestones"][0].update(target_date="2026-02-30"),
@@ -232,6 +270,7 @@ def test_dates_normalize_utc_and_only_new_projects_are_enqueued(backup_client, m
     client, directory = backup_client
     data = incoming(client, directory)
     data["projects"][0]["created_at"] = "2026-01-02T03:04:05+02:00"
+    data["goals"][0]["created_at"] = "2026-01-02T03:04:05+02:00"
     data["notes"][0]["created_at"] = "2026-01-02T03:04:05+02:00"
     (directory / "incoming.json").write_text(json.dumps(data))
     calls = []
@@ -243,6 +282,8 @@ def test_dates_normalize_utc_and_only_new_projects_are_enqueued(backup_client, m
         project = db.query(Project).filter(Project.id != 40).one()
         assert calls == [project.id]
         assert project.created_at == datetime(2026, 1, 2, 1, 4, 5)
+        goal = db.query(Goal).filter_by(project_id=project.id).one()
+        assert goal.created_at == datetime(2026, 1, 2, 1, 4, 5)
         note = db.query(Note).filter_by(project_id=project.id, title="Nota 0").one()
         assert note.created_at == datetime(2026, 1, 2, 1, 4, 5)
 
