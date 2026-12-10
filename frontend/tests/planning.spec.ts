@@ -34,6 +34,73 @@ test('el ID persistente identifica objetivos con el mismo título en lista y Kan
   await expect(page.getByText('Objetivo #142', { exact: true })).toBeVisible();
 });
 
+test('cada descripción se puede desplegar y colapsar sin modificar el objetivo', async ({ page }) => {
+  await setup(page);
+  const second = { ...goal, id: 11, title: 'Segundo objetivo', description: 'Otro detalle', status: 'done' };
+  await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [goal, second] }));
+  const writes: string[] = [];
+  page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method()); });
+  await page.goto('/');
+  await openFirstProject(page);
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  for (const view of ['Lista', 'Kanban']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    const first = page.getByRole('article').filter({ has: page.getByText('Objetivo #10', { exact: true }) });
+    const other = page.getByRole('article').filter({ has: page.getByText('Objetivo #11', { exact: true }) });
+    const description = first.getByText(goal.description, { exact: true });
+    await expect(description).toBeHidden();
+    await expect(first.getByRole('heading', { name: goal.title, exact: true })).toBeVisible();
+    await expect(first.getByRole('button', { name: 'Editar objetivo', exact: true })).toBeVisible();
+    const toggle = first.locator('summary');
+    await expect(toggle).toHaveText('Descripción');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(description).toBeVisible();
+    await expect(other.getByText(second.description, { exact: true })).toBeHidden();
+    await other.locator('summary').click();
+    await expect(other.getByText(second.description, { exact: true })).toBeVisible();
+    await toggle.focus();
+    await page.keyboard.press('Space');
+    await expect(description).toBeHidden();
+    await expect(other.getByText(second.description, { exact: true })).toBeVisible();
+    await other.locator('summary').click();
+    await expect(other.getByText(second.description, { exact: true })).toBeHidden();
+  }
+  await expect(page.getByRole('heading', { name: goal.title, exact: true })).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test('editar un objetivo plegado conserva la descripción completa sin recortes', async ({ page }) => {
+  await setup(page);
+  const content = 'Primera línea\n\n' + '<script>texto literal</script> ' + 'Detalle '.repeat(400);
+  await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [{ ...goal, description: content }] }));
+  await page.goto('/');
+  await openFirstProject(page);
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await expect(page.locator('.goal-description')).not.toHaveAttribute('open');
+  await page.getByRole('button', { name: 'Editar objetivo', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Descripción', exact: true })).toHaveValue(content);
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.locator('summary').click();
+  await expect(page.locator('.goal-description .planning-description')).toHaveText(content);
+  await expect(page.locator('.goal-description script')).toHaveCount(0);
+});
+
+test('no ofrece un desplegable para descripciones vacías ni de solo espacios', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [
+    { ...goal, description: '' }, { ...goal, id: 11, description: '   ' },
+  ] }));
+  await page.goto('/');
+  await openFirstProject(page);
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  for (const view of ['Lista', 'Kanban']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await expect(page.getByRole('article')).toHaveCount(2);
+    await expect(page.locator('.goal-description')).toHaveCount(0);
+  }
+});
+
 test('CRUD de objetivos con campos explícitos, edición parcial, Kanban y DELETE 204', async ({ page }) => {
   await setup(page);
   let goals = [{ ...goal }];
@@ -195,6 +262,9 @@ for (const width of [320, 375, 768, 1440]) {
       await page.getByRole('tab', { name: 'Objetivos' }).click();
       await page.getByRole('button', { name: 'Kanban', exact: true }).click();
       await expect(page.getByRole('article')).toHaveCount(1);
+      const descriptionToggle = page.locator('.goal-description > summary');
+      await descriptionToggle.click();
+      await expect(page.locator('.goal-description .planning-description')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.getByRole('button', { name: 'Nuevo objetivo' }).click();
       await page.getByLabel('Título', { exact: true }).fill('Teclado');

@@ -56,6 +56,7 @@ Título obligatorio, hasta 200 caracteres; contenido hasta 100 000 caracteres. A
 Dentro de cada proyecto, la planificación es local y no crea issues, releases ni tags en GitHub. Se puede trabajar en objetivos e hitos aunque falle la sincronización de Git.
 
 - Objetivos: título, descripción, estado pendiente/en curso/hecho, fecha objetivo opcional e hito opcional. La vista Kanban permite cambiar el estado mediante controles accesibles; no requiere arrastrar tarjetas.
+- Las descripciones de objetivos se muestran plegadas en Lista y Kanban. «Descripción» permite abrirlas y cerrarlas de forma independiente, también con Enter/Espacio. El texto se conserva completo para editarlo; los objetivos sin descripción no muestran el desplegable. El plegado es local a la vista y no se guarda en el servidor.
 - Hitos: versión (por ejemplo `v1.0`), descripción, fecha opcional y vínculo opcional a un tag ya descargado de Git.
 - El progreso del hito es el porcentaje de sus objetivos hechos. Sin objetivos, es 0 %. Cambiar estados, reasignar o borrar objetivos recalcula el progreso.
 - Eliminar un hito conserva sus objetivos, que quedan sin hito. Las eliminaciones se confirman en la interfaz.
