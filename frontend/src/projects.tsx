@@ -121,7 +121,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   if (!routeError && name !== null && matches.length !== 1) routeError = matches.length > 1 ? 'Nombre de proyecto ambiguo: hay varios proyectos con ese nombre.' : 'No se ha encontrado el proyecto.';
   const project = !routeError && matches.length === 1 ? matches[0] : undefined;
   useEffect(() => {
-    document.title = project ? `${project.name} — Project Viewer` : 'Project Viewer';
+    document.title = project ? `${project.name} - PV` : 'Project Viewer';
     return () => { document.title = 'Project Viewer'; };
   }, [project?.name]);
   const [branch, setBranch] = useState<string[]>([]);
