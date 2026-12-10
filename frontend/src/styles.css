@@ -31,8 +31,8 @@
 .planning-card p { font-size: .875rem; }
 .planning-description { white-space: pre-wrap; color: var(--muted); }
 .goal-description { margin: 12px 0; }
-.goal-description > summary { cursor: pointer; min-height: 44px; padding: 12px 0; font-size: .875rem; font-weight: 600; }
-.goal-description > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.goal-description > summary, .note-content > summary { cursor: pointer; min-height: 44px; padding: 12px 0; font-size: .875rem; font-weight: 600; }
+.goal-description > summary:focus-visible, .note-content > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .planning-card label { display: grid; gap: 8px; }
 .planning-card progress { display: block; width: 100%; accent-color: var(--accent); }
 .planning-form { max-width: none; border: 1px solid var(--border); background: var(--subtle); padding: 20px; border-radius: 12px; margin: 16px 0 24px; }

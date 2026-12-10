@@ -14,6 +14,10 @@ export function Preview({ content }: { content: string }) {
   return <div className="note-markdown"><Markdown skipHtml remarkPlugins={[remarkGfm]} components={{ table: ({ children }) => <div className="markdown-table" role="region" aria-label="Tabla Markdown" tabIndex={0}><table>{children}</table></div>, img: ({ alt }) => <span className="notice">[Imagen bloqueada{alt ? `: ${alt}` : ''}]</span>, a: ({ href, children }) => href ? <a href={href} rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{content}</Markdown></div>;
 }
 
+export function NoteContent({ content }: { content: string }) {
+  return content.trim() ? <details className="note-content" open><summary>Contenido de la nota</summary><Preview content={content} /></details> : null;
+}
+
 export function Notes({ projectId, initialContext }: { projectId: string | number; initialContext?: NoteContext }) {
   const base = `projects/${encodeURIComponent(projectId)}/notes`;
   const [notes, setNotes] = useState<Note[]>([]);
@@ -110,7 +114,7 @@ export function Notes({ projectId, initialContext }: { projectId: string | numbe
       <h4>{note.title}</h4>
       <p className="notice">Creada: <time dateTime={note.created_at}>{date(note.created_at)}</time> · Editada: <time dateTime={note.updated_at}>{date(note.updated_at)}</time></p>
       {note.link_type && <p>{linkNames[note.link_type]}: <span>{note.link_target}</span></p>}
-      <Preview content={note.content} />
+      <NoteContent content={note.content} />
       <div className="planning-actions"><button disabled={busy} onClick={() => edit(note)}>Editar nota</button><button disabled={busy} onClick={() => void remove(note)}>Eliminar nota</button></div>
     </article>)}</div>}
   </section>;
