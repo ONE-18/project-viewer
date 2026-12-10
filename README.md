@@ -140,7 +140,7 @@ Editar localmente `.env` y volver a ejecutar `docker compose up -d`:
 |---|---|---|
 | APP_PORT | 8080 | Puerto de publicación en localhost |
 | APP_PASSWORD_HASH | vacío | Sin autenticación si está vacío; hash scrypt si se activa |
-| AGENT_READ_TOKEN_HASHES | vacío | Hashes SHA256 en minúsculas separados por comas, sin espacios; lectura de agentes desactivada si está vacío |
+| AGENT_TOKEN_HASHES | vacío | Hashes SHA256 en minúsculas separados por comas, sin espacios; acceso de agentes desactivado si está vacío |
 | COOKIE_SECURE | false | Usar true únicamente con HTTPS |
 | FORWARDED_ALLOW_IPS | 127.0.0.1 | IP del proxy de confianza vista por Uvicorn; no usar `*` |
 | GITHUB_TOKEN | vacío | Token de solo lectura para repositorios privados |
@@ -222,19 +222,22 @@ Hay un límite global de diez intentos de acceso por minuto, en memoria (se rein
 
 No subir `.env` ni tokens a Git. Las variables del contenedor son visibles para quien tenga acceso al daemon de Docker y pueden aparecer al renderizar la configuración; no compartir `docker inspect` o `docker compose config` con secretos. El contenedor corre sin root, sin capacidades Linux y sin socket Docker.
 
-### Lectura de agentes
+### Acceso de agentes (lectura y escritura)
 
-Funciona también con contraseña: cada agente envía `Authorization: Bearer <secreto>` en cada petición. El servidor conserva solo su hash SHA256, nunca el secreto. `AGENT_READ_TOKEN_HASHES` admite varios hashes de 64 caracteres hexadecimales en minúsculas, separados por comas **sin espacios**; vacío desactiva este acceso. Una entrada mal formada impide el arranque sin mostrar su valor.
+Funciona también con contraseña: cada agente envía una cabecera Authorization con esquema Bearer y su secreto en cada petición. El servidor conserva solo su hash SHA256, nunca el secreto. `AGENT_TOKEN_HASHES` admite varios hashes de 64 caracteres hexadecimales en minúsculas, separados por comas **sin espacios**; vacío desactiva este acceso. Una entrada mal formada impide el arranque sin mostrar su valor.
 
-El permiso abarca todos los proyectos y únicamente estas rutas exactas con `GET`:
+El token permite leer y escribir planificación y notas de todos los proyectos; no hay tokens separados de solo lectura ni permisos por proyecto. Se admiten únicamente estas rutas y métodos exactos:
 
-- `/api/projects`
-- `/api/projects/{id}`
-- `/api/projects/{id}/goals`
-- `/api/projects/{id}/milestones`
-- `/api/projects/{id}/notes`
+| Método | Rutas |
+|---|---|
+| `GET` | `/api/projects`, `/api/projects/{id}`, `/api/projects/{id}/goals`, `/milestones`, `/notes` y `/goal-order` (estos cuatro sufijos bajo el mismo proyecto) |
+| `POST` | `/api/projects/{id}/goals`, `/api/projects/{id}/milestones`, `/api/projects/{id}/notes` |
+| `PATCH` | `/api/projects/{id}/goals/{goal_id}`, `/api/projects/{id}/milestones/{milestone_id}`, `/api/projects/{id}/notes/{note_id}` |
+| `PUT` | `/api/projects/{id}/goal-order` |
 
-`id` debe ser un entero positivo, sin ceros iniciales. Se devuelve el texto completo de descripciones y notas; no hay permisos por proyecto. No se permiten escrituras, sincronización, copias de seguridad, GitHub, grafo, commits, tags, rutas codificadas ni variantes con barra final. Una credencial explícita inválida no recurre a la cookie ni al modo sin contraseña; incluso con cookie válida o contraseña desactivada, una petición Bearer sigue siendo de solo lectura. El token no crea sesiones ni permite iniciar/cerrar sesión. `/api/session` sigue describiendo exclusivamente la sesión humana o el modo abierto, no valida el token de agente.
+Todos los IDs deben ser enteros positivos sin ceros iniciales. Se puede consultar el texto completo y crear/editar objetivos, hitos y notas, incluido el estado del objetivo, además de guardar su orden. El token no autoriza borrados, altas de proyectos, sincronización, copias de seguridad, GitHub, grafo, commits, tags, rutas codificadas ni variantes con barra final. Conserva las validaciones de los recursos y la protección de origen. Una credencial explícita inválida no recurre a la cookie ni al modo sin contraseña. El token no crea sesiones ni permite iniciar/cerrar sesión. `/api/session` sigue describiendo exclusivamente la sesión humana o el modo abierto, no valida el token de agente.
+
+**Migración desde la configuración anterior:** sustituye `AGENT_READ_TOKEN_HASHES` por `AGENT_TOKEN_HASHES` en el stack o `.env`, conservando los mismos hashes, y recrea el contenedor. No necesitas generar secretos nuevos. La variable antigua deja de habilitar tokens: no se convierte silenciosamente en un alias. Al configurar los hashes en la variable nueva, los tokens correspondientes adquieren los permisos de escritura anteriores. El agente debe seguir solicitando autorización humana para las acciones que lo requieran; que la API permita cambiar un estado no equivale a aceptar automáticamente un objetivo.
 
 Ejemplo de generación **para ejecutar localmente cuando se decida configurar un agente**, no durante las pruebas ni en un chat compartido:
 
@@ -242,7 +245,7 @@ Ejemplo de generación **para ejecutar localmente cuando se decida configurar un
 python -c 'import hashlib,secrets; t=secrets.token_urlsafe(32); print("Secreto (solo para el agente):", t); print("Hash (para el servidor):", hashlib.sha256(t.encode()).hexdigest())'
 ```
 
-Genera un secreto distinto por agente y entrégalo por un canal privado, guardado en su almacén de credenciales; no en código, URL, argumentos de órdenes ni registros. El ejemplo imprime el secreto: ejecútalo solo en una terminal privada, no grabada. Guarda únicamente los hashes en la configuración privada del servidor, variable `AGENT_READ_TOKEN_HASHES`; no uses el hash como Bearer. No reutilices `GITHUB_TOKEN` ni una contraseña humana. Usa **HTTPS** para acceso remoto: el hash almacenado no protege el secreto ni los datos durante el transporte. No registres la cabecera `Authorization` en agentes o proxies.
+Genera un secreto distinto por agente y entrégalo por un canal privado, guardado en su almacén de credenciales; no en código, URL, argumentos de órdenes ni registros. El ejemplo imprime el secreto: ejecútalo solo en una terminal privada, no grabada. Guarda únicamente los hashes en la configuración privada del servidor, variable `AGENT_TOKEN_HASHES`; no uses el hash como Bearer. No reutilices `GITHUB_TOKEN` ni una contraseña humana. Usa **HTTPS** para acceso remoto: el hash almacenado no protege el secreto ni los datos durante el transporte. No registres la cabecera `Authorization` en agentes o proxies.
 
 Para rotar, añade el hash nuevo, recrea el contenedor con `docker compose up -d --force-recreate app`, cambia la credencial del agente y retira el hash anterior recreando otra vez. Para revocar un agente, elimina su hash y recrea; dejar la variable vacía revoca todos. No hay migración ni tokens en SQLite. Sin contraseña y sin cabecera de autorización se conserva el acceso abierto habitual: estos tokens no sustituyen la contraseña ni el control de red.
 

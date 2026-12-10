@@ -38,8 +38,8 @@ class Settings:
     password_hash: str = field(default_factory=lambda: os.getenv("APP_PASSWORD_HASH", ""))
     cookie_secure: bool = field(default_factory=lambda: os.getenv("COOKIE_SECURE", "false").lower() == "true")
     github_token: str = field(default_factory=lambda: os.getenv("GITHUB_TOKEN", ""), repr=False)
-    agent_read_token_hashes: str = field(
-        default_factory=lambda: os.getenv("AGENT_READ_TOKEN_HASHES", ""), repr=False)
+    agent_token_hashes: str = field(
+        default_factory=lambda: os.getenv("AGENT_TOKEN_HASHES", ""), repr=False)
 
     sync_interval_seconds: int = field(default_factory=lambda: int(os.getenv("SYNC_INTERVAL_SECONDS", "900")))
 
@@ -50,9 +50,9 @@ class LoginBody(BaseModel):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    agent_read_hashes = tuple(settings.agent_read_token_hashes.split(",")) if settings.agent_read_token_hashes else ()
-    if any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in agent_read_hashes):
-        raise ValueError("AGENT_READ_TOKEN_HASHES debe contener hashes SHA256 en minúsculas separados por comas")
+    agent_hashes = tuple(settings.agent_token_hashes.split(",")) if settings.agent_token_hashes else ()
+    if any(not re.fullmatch(r"[0-9a-f]{64}", value) for value in agent_hashes):
+        raise ValueError("AGENT_TOKEN_HASHES debe contener hashes SHA256 en minúsculas separados por comas")
     if settings.password_hash and not re.fullmatch(
         r"scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}", settings.password_hash
     ):
@@ -144,15 +144,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         authorization = request.headers.get("authorization")
         if authorization is not None:
             scheme, _, secret = authorization.partition(" ")
-            allowed = (request.method == "GET"
-                       and request.scope.get("raw_path") == request.url.path.encode("ascii", "replace")
-                       and re.fullmatch(
-                           r"/api/projects(?:/[1-9][0-9]*(?:/(?:goals|milestones|notes))?)?",
-                           request.url.path,
-                       ))
+            paths = {
+                "GET": r"/api/projects(?:/[1-9][0-9]*(?:/(?:goals|milestones|notes|goal-order))?)?",
+                "POST": r"/api/projects/[1-9][0-9]*/(?:goals|milestones|notes)",
+                "PATCH": r"/api/projects/[1-9][0-9]*/(?:goals|milestones|notes)/[1-9][0-9]*",
+                "PUT": r"/api/projects/[1-9][0-9]*/goal-order",
+            }
+            allowed = (request.scope.get("raw_path") == request.url.path.encode("ascii", "replace")
+                       and re.fullmatch(paths.get(request.method, r"(?!)"), request.url.path))
             if (scheme.lower() == "bearer" and secret and allowed
                     and any(hmac.compare_digest(token_digest(secret), expected)
-                            for expected in agent_read_hashes)):
+                            for expected in agent_hashes)):
                 return
             raise HTTPException(401, "Credencial de agente no válida o acceso no permitido")
         if not authenticated(request):
