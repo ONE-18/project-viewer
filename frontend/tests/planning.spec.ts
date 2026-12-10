@@ -34,6 +34,81 @@ test('el ID persistente identifica objetivos con el mismo título en lista y Kan
   await expect(page.getByText('Objetivo #142', { exact: true })).toBeVisible();
 });
 
+test('ordena objetivos por estado y creación descendente en Lista y Kanban', async ({ page }) => {
+  await setup(page);
+  const goals = [
+    { ...goal, id: 6, status: 'pending', created_at: '2026-03-01T00:00:00Z' },
+    { ...goal, id: 1, status: 'done', created_at: '2026-12-01T00:00:00Z' },
+    { ...goal, id: '10', status: 'in_progress', created_at: '2026-01-02T00:00:00Z' },
+    { ...goal, id: 9, status: 'in_progress', created_at: '2026-01-02T00:00:00Z' },
+    { ...goal, id: 7, status: 'in_progress', created_at: '2026-01-03T00:00:00Z' },
+    { ...goal, id: 100, status: 'pending', created_at: null },
+    { ...goal, id: 200, status: 'pending' },
+    { ...goal, id: 8, status: 'pending', created_at: '2026-01-01T00:00:00Z', target_date: '2028-01-01' },
+  ];
+  await page.route('**/api/projects/1/goals', r => r.fulfill({ json: goals }));
+  await page.goto('/');
+  await openFirstProject(page);
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  const expected = [7, 10, 9, 6, 8, 200, 100, 1].map(id => `Objetivo #${id}`);
+  await expect(page.locator('.goal-list > article > .notice')).toHaveText(expected);
+  await page.getByRole('button', { name: 'Kanban', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'En curso', exact: true }).locator('article > .notice')).toHaveText(expected.slice(0, 3));
+  await expect(page.getByRole('region', { name: 'Pendientes', exact: true }).locator('article > .notice')).toHaveText(expected.slice(3, 7));
+  await expect(page.getByRole('region', { name: 'Completados', exact: true }).locator('article > .notice')).toHaveText(expected.slice(7));
+  await page.reload();
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await expect(page.locator('.goal-list > article > .notice')).toHaveText(expected);
+});
+
+test('reordena tras completar, crear y reabrir sin enviar fechas de creación', async ({ page }) => {
+  await setup(page);
+  let goals = [
+    { ...goal, id: 10, status: 'in_progress', created_at: '2026-01-01T00:00:00Z' },
+    { ...goal, id: 11, status: 'pending', created_at: '2026-01-02T00:00:00Z' },
+    { ...goal, id: 12, status: 'done', created_at: '2026-01-03T00:00:00Z' },
+  ];
+  await page.route('**/api/projects/1/goals', r => {
+    if (r.request().method() === 'POST') {
+      const body = r.request().postDataJSON();
+      expect(body).not.toHaveProperty('created_at');
+      const created = { ...goal, ...body, id: 20, created_at: '2026-04-01T00:00:00Z' };
+      goals.push(created);
+      return r.fulfill({ status: 201, json: created });
+    }
+    return r.fulfill({ json: goals });
+  });
+  await page.route('**/api/projects/1/goals/*', r => {
+    const id = Number(new URL(r.request().url()).pathname.split('/').pop());
+    const body = r.request().postDataJSON();
+    expect(body).not.toHaveProperty('created_at');
+    goals = goals.map(g => g.id === id ? { ...g, ...body } : g);
+    return r.fulfill({ json: goals.find(g => g.id === id) });
+  });
+  await page.goto('/');
+  await openFirstProject(page);
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  const notices = page.locator('.goal-list > article > .notice');
+  const card = (id: number) => page.getByRole('article').filter({ has: page.getByText(`Objetivo #${id}`, { exact: true }) });
+  await card(10).getByRole('combobox').selectOption('done');
+  await expect(notices).toHaveText([11, 12, 10].map(id => `Objetivo #${id}`));
+  await page.getByRole('button', { name: 'Nuevo objetivo', exact: true }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Objetivo recién creado');
+  await page.getByRole('button', { name: 'Guardar objetivo', exact: true }).click();
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
+  await card(11).getByRole('combobox').selectOption('in_progress');
+  await expect(notices).toHaveText([11, 20, 12, 10].map(id => `Objetivo #${id}`));
+  await card(20).getByRole('combobox').selectOption('in_progress');
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
+  await card(20).getByRole('button', { name: 'Editar objetivo', exact: true }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Título actualizado');
+  await page.getByRole('button', { name: 'Guardar objetivo', exact: true }).click();
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
+  await page.reload();
+  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
+});
+
 test('cada descripción se puede desplegar y colapsar sin modificar el objetivo', async ({ page }) => {
   await setup(page);
   const second = { ...goal, id: 11, title: 'Segundo objetivo', description: 'Otro detalle', status: 'done' };

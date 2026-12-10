@@ -3,15 +3,27 @@ import { request } from './projects';
 import type { NoteContext } from './notes';
 
 type Id = string | number;
-export type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null };
+export type Goal = { id: Id; project_id: Id; title: string; description: string; status: 'pending' | 'in_progress' | 'done'; target_date: string | null; milestone_id: Id | null; created_at?: string | null };
 export type Milestone = { id: Id; project_id: Id; version: string; description: string; target_date: string | null; tag_name: string | null; total_goals: number; completed_goals: number; progress: number };
-type GoalFields = Omit<Goal, 'id' | 'project_id'>;
+type GoalFields = Omit<Goal, 'id' | 'project_id' | 'created_at'>;
 type MilestoneFields = Pick<Milestone, 'version' | 'description' | 'target_date' | 'tag_name'>;
 const emptyMilestone: MilestoneFields = { version: '', description: '', target_date: null, tag_name: null };
 const statuses = { pending: 'Pendientes', in_progress: 'En curso', done: 'Completados' };
 const emptyGoal: GoalFields = { title: '', description: '', status: 'pending', target_date: null, milestone_id: null };
 const sameId = (a: Id | null, b: Id | null) => String(a) === String(b);
 const json = (method: string, body?: object): RequestInit => ({ method, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+
+function compareGoals(a: Goal, b: Goal) {
+  const priority = { in_progress: 0, pending: 1, done: 2 };
+  const status = priority[a.status] - priority[b.status];
+  if (status) return status;
+  const aTime = Date.parse(a.created_at ?? '');
+  const bTime = Date.parse(b.created_at ?? '');
+  if (Number.isFinite(aTime) && Number.isFinite(bTime)) return bTime - aTime || Number(b.id) - Number(a.id);
+  if (Number.isFinite(aTime) !== Number.isFinite(bTime)) return Number.isFinite(aTime) ? -1 : 1;
+  // Las fechas históricas desconocidas no se inventan; el ID conserva el orden de alta.
+  return Number(b.id) - Number(a.id);
+}
 
 export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'goals' | 'milestones'; onAddNote: (context: NoteContext) => void }) {
   const [goals, setGoals] = useState<Goal[]>([]);
@@ -84,12 +96,13 @@ export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'g
   }
   if (loading) return <p role="status">Cargando planificación…</p>;
   if (error) return <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar planificación</button></div>;
+  const orderedGoals = [...goals].sort(compareGoals);
   return <section className="planning" aria-label={tab === 'goals' ? 'Objetivos del proyecto' : 'Hitos del proyecto'} aria-busy={busy}>
     {actionError && <p className="error-message" role="alert">{actionError} Puedes volver a intentarlo.</p>}
     {busy && <p role="status">Guardando planificación…</p>}
     {tab === 'goals' ? <><div className="planning-actions"><h3>Objetivos</h3><button disabled={busy} onClick={() => editGoal('new')}>Nuevo objetivo</button><div role="group" aria-label="Vista de objetivos"><button aria-pressed={view === 'list'} onClick={() => setView('list')}>Lista</button><button aria-pressed={view === 'kanban'} onClick={() => setView('kanban')}>Kanban</button></div></div>
     {editingGoal && <form className="planning-form" aria-label="Formulario de objetivo" onSubmit={saveGoal}><label>Título<input autoFocus required maxLength={200} value={goalFields.title} onChange={e => setGoalFields({ ...goalFields, title: e.target.value })} /></label><label>Descripción<textarea maxLength={20000} value={goalFields.description} onChange={e => setGoalFields({ ...goalFields, description: e.target.value })} /></label><label>Estado<select aria-label="Estado" value={goalFields.status} onChange={e => setGoalFields({ ...goalFields, status: e.target.value as Goal['status'] })}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Fecha objetivo<input type="date" value={goalFields.target_date || ''} onChange={e => setGoalFields({ ...goalFields, target_date: e.target.value || null })} /></label><label>Hito<select aria-label="Hito" value={goalFields.milestone_id ?? ''} onChange={e => setGoalFields({ ...goalFields, milestone_id: milestones.find(m => sameId(m.id, e.target.value))?.id ?? null })}><option value="">Sin hito</option>{milestones.map(m => <option key={m.id} value={m.id}>{m.version}</option>)}</select></label><div className="planning-actions"><button disabled={busy} type="submit">Guardar objetivo</button><button disabled={busy} type="button" onClick={() => setEditingGoal(null)}>Cancelar</button></div></form>}
-    {!goals.length ? <p>Todavía no hay objetivos.</p> : view === 'list' ? <div className="goal-list">{goals.map(goalCard)}</div> : <div className="kanban">{Object.entries(statuses).map(([status, label]) => <section className="kanban-column" key={status} aria-label={label}><h4>{label}</h4>{goals.filter(g => g.status === status).map(goalCard)}</section>)}</div>}</> : <>
+    {!goals.length ? <p>Todavía no hay objetivos.</p> : view === 'list' ? <div className="goal-list">{orderedGoals.map(goalCard)}</div> : <div className="kanban">{Object.entries(statuses).map(([status, label]) => <section className="kanban-column" key={status} aria-label={label}><h4>{label}</h4>{orderedGoals.filter(g => g.status === status).map(goalCard)}</section>)}</div>}</> : <>
       <div className="planning-actions"><h3>Hitos</h3><button disabled={busy} onClick={() => editMilestone('new')}>Nuevo hito</button></div>
       {tagsLoading && <p role="status">Cargando tags…</p>}
       {tagsError && <div className="notice" role="alert"><p>Tags no disponibles: {tagsError}. Puedes guardar los metadatos sin asociar un tag.</p><button onClick={() => setTagsRetry(r => r + 1)}>Reintentar tags</button></div>}

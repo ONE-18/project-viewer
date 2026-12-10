@@ -119,6 +119,7 @@ test('ordena por creación en GitHub y último commit sin confundir incorporaci�
     await page.getByLabel('Ordenar por').selectOption({ label });
     expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(expected.map(name => `Abrir proyecto ${name}`));
     await page.reload();
+    await expect(items(page)).toHaveCount(expected.length);
     expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(expected.map(name => `Abrir proyecto ${name}`));
   }
   await expect(items(page).filter({ hasText: 'beta' }).locator('time[datetime="2020-01-01T10:00:00Z"]')).toBeVisible();
