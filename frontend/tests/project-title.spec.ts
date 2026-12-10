@@ -14,21 +14,21 @@ test('title follows the selected project, reload, catalog and browser history', 
   await page.goto('/');
   await expect(page).toHaveTitle('Project Viewer');
   await page.getByRole('link', { name: `Abrir proyecto ${project.name}`, exact: true }).click();
-  await expect(page).toHaveTitle(`${project.name} — Project Viewer`);
+  await expect(page).toHaveTitle(`${project.name} - PV`);
   await page.reload();
-  await expect(page).toHaveTitle(`${project.name} — Project Viewer`);
+  await expect(page).toHaveTitle(`${project.name} - PV`);
   await page.getByRole('button', { name: 'Volver a proyectos', exact: true }).click();
   await expect(page).toHaveTitle('Project Viewer');
   await page.getByRole('link', { name: `Abrir proyecto ${second.name}`, exact: true }).click();
-  await expect(page).toHaveTitle(`${second.name} — Project Viewer`);
+  await expect(page).toHaveTitle(`${second.name} - PV`);
   await page.goBack();
   await expect(page).toHaveTitle('Project Viewer');
   await page.goBack();
-  await expect(page).toHaveTitle(`${project.name} — Project Viewer`);
+  await expect(page).toHaveTitle(`${project.name} - PV`);
   await page.goForward();
   await expect(page).toHaveTitle('Project Viewer');
   await page.goForward();
-  await expect(page).toHaveTitle(`${second.name} — Project Viewer`);
+  await expect(page).toHaveTitle(`${second.name} - PV`);
 });
 
 test('direct project title waits for login and resets after logout', async ({ page }) => {
@@ -44,7 +44,7 @@ test('direct project title waits for login and resets after logout', async ({ pa
   expect(privateReads).toBe(0);
   await page.getByLabel('Contraseña', { exact: true }).fill('test-only');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page).toHaveTitle(`${project.name} — Project Viewer`);
+  await expect(page).toHaveTitle(`${project.name} - PV`);
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Accede a tu espacio' })).toBeVisible();
   await expect(page).toHaveTitle('Project Viewer');
@@ -53,7 +53,7 @@ test('direct project title waits for login and resets after logout', async ({ pa
 
 test('missing and ambiguous project names retain the application title', async ({ page }) => {
   await page.goto(path);
-  await expect(page).toHaveTitle(`${project.name} — Project Viewer`);
+  await expect(page).toHaveTitle(`${project.name} - PV`);
   await page.evaluate(() => { window.history.pushState(null, '', '/projects/missing'); window.dispatchEvent(new PopStateEvent('popstate')); });
   await expect(page.getByRole('alert')).toContainText('No se ha encontrado');
   await expect(page).toHaveTitle('Project Viewer');
