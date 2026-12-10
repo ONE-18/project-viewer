@@ -181,3 +181,13 @@ select:focus-visible { outline: 3px solid #5caa94; outline-offset: 3px; }
 .planning-order { margin-block: 1rem; }
 .planning-order label { display: grid; gap: .4rem; max-width: 24rem; }
 .planning-order select { min-width: 0; width: 100%; }
+
+/* Objetivos: etiqueta textual y acento de estado, también en Kanban. */
+.goal-card-pending { --goal-status-color: #92400e; --goal-status-bg: #fffbeb; --goal-status-accent: #b45309; }
+.goal-card-in_progress { --goal-status-color: #1e40af; --goal-status-bg: #eff6ff; --goal-status-accent: #2563eb; }
+.goal-card-done { --goal-status-color: #166534; --goal-status-bg: #f0fdf4; --goal-status-accent: #16a34a; }
+:root[data-theme='dark'] .goal-card-pending { --goal-status-color: #fcd34d; --goal-status-bg: #422006; --goal-status-accent: #fbbf24; }
+:root[data-theme='dark'] .goal-card-in_progress { --goal-status-color: #93c5fd; --goal-status-bg: #172554; --goal-status-accent: #60a5fa; }
+:root[data-theme='dark'] .goal-card-done { --goal-status-color: #86efac; --goal-status-bg: #052e16; --goal-status-accent: #4ade80; }
+.planning-card.goal-card { border-inline-start: 4px solid var(--goal-status-accent); }
+.goal-status-badge { display: inline-flex; max-width: 100%; margin-bottom: 12px; padding: 4px 10px; border-radius: 999px; color: var(--goal-status-color); background: var(--goal-status-bg); font-size: .75rem; font-weight: 700; line-height: 1.5; }
