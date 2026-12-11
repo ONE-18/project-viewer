@@ -1,0 +1,157 @@
+# Relevos estructurados (contrato v1)
+
+## Decisión de diseño
+
+Un recurso dedicado append-only es la opción mínima robusta. Las notas actuales son
+texto libre editable y borrable: clasificarlas por título sería ambiguo, y añadirles
+metadatos tipados más excepciones de edición/borrado complicaría su contrato existente.
+`handoffs` guarda declaraciones y snapshot del objetivo; `handoff_notes` conserva
+únicamente las notas elegidas explícitamente, en el orden enviado. No se modifican
+notas humanas ni requisitos. No hay coordinador, LLM, comprobaciones Git, ejecución de
+comandos, transferencia de código, credenciales, sesiones o permisos.
+
+## API autenticada
+
+Rutas exactas; `P` y `H` son enteros positivos sin ceros iniciales:
+
+- `POST /api/projects/P/handoffs`: crea y devuelve el registro (201).
+- `GET /api/projects/P/handoffs`: historial completo, más reciente primero.
+- `GET /api/projects/P/handoffs/latest`: registro más reciente o JSON `null` (200).
+- `GET /api/projects/P/handoffs/H`: registro exacto o 404, nunca de otro proyecto.
+
+Las cuatro rutas se añaden a la allowlist Bearer existente, con los mismos tokens,
+protección de origen y separación de sesión humana. Sin PATCH, PUT, DELETE ni HEAD;
+tampoco se amplían administración, backups, Git o sync. La sesión humana permite crear
+y leer, pero no editar ni borrar un relevo. Proyecto inexistente: 404. Referencias
+ajenas o inexistentes al crear: 404. Esquema inválido/campos extra: 422.
+
+Ejemplo de cuerpo (sin credenciales):
+
+```json
+{
+  "author_declared": "Agente en equipo origen",
+  "scope": "Continuar la implementación del criterio pendiente",
+  "state": "Se ejecutó una prueba local; resultado declarado, no validado por PV",
+  "decisions": "Decisión y motivo, o Desconocido / No aplicable",
+  "blockers": "Desconocido",
+  "pending": "Revisión independiente",
+  "next_step": "Contrastar código disponible antes de modificarlo",
+  "tests": "Comando, resultado real y alcance; o Desconocido",
+  "evidence": "Ubicación y accesibilidad en el receptor; o Desconocido",
+  "unverified": "Remoto y despliegue no comprobados",
+  "code": {
+    "repository": null,
+    "branch": null,
+    "sha": null,
+    "environment": "Equipo origen / directorio de trabajo",
+    "availability": "unknown"
+  },
+  "goal_id": null,
+  "relevant_note_ids": []
+}
+```
+
+`author_declared` es obligatorio (1–200 caracteres tras trim); `scope` y `next_step`
+son obligatorios y no pueden ser espacios. Los demás textos tienen predeterminado
+`Desconocido`; admiten explícitamente `No aplicable`. Cada texto admite hasta 20 000
+caracteres. No se resume ni se trunca contenido. `code` puede omitirse; sus campos
+nulos son **desconocidos**, no una confirmación de ausencia de cambios. Repositorio:
+1–500; rama: 1–255; entorno: 1–2000; SHA: exactamente 40 hexadecimales minúsculos o
+null. No se normalizan SHA abreviados/mayúsculos. Son datos declarados; no se consulta
+el repositorio ni se comprueba que la rama exista.
+
+`code.availability`: `unknown`, `not_applicable` (sin código), `uncommitted`,
+`local_only`, `remote`. El último significa **rama declarada en remoto**, no verificada
+ni necesariamente accesible desde el receptor. Los cambios locales no se transfieren.
+Proyectos sin repositorio funcionan sin valores Git ficticios. El estado del objetivo,
+la aceptación y los permisos no cambian al guardar.
+
+`goal_id` es opcional, entero estricto positivo o null, y debe existir en el proyecto.
+`relevant_note_ids` es opcional (predeterminado []), máximo 100 enteros estrictos
+positivos, únicos y del mismo proyecto. No se añaden todas las notas automáticamente.
+La validación, captura de snapshots y alta comparten una transacción serializada.
+
+## Respuesta y procedencia
+
+- `id`, `project_id`, `created_at`: identidad y fecha UTC del registro asignadas por
+  el servidor al crear. Desempate determinista: `created_at DESC, id DESC`.
+- `verification: "server_record_only"`: solo se acredita el registro persistido,
+  timestamp y pertenencia de las referencias al guardar. No verifica el contenido.
+- `declared`: todos los campos de contenido anteriores, incluido `author_declared`
+  y `code`, con predeterminados explícitos. El autor no es identidad autenticada;
+  las pruebas y el «estado comprobado» siguen siendo declaraciones del autor.
+- `goal_id`: vínculo **actual**, nullable. `goal_snapshot`: campos completos del
+  objetivo al guardar, incluida descripción/criterios, fecha histórica nullable y
+  IDs de origen; null si no se vinculó ninguno.
+- `relevant_notes`: lista ordenada de `{note_id, snapshot}`. `note_id` es el vínculo
+  actual nullable; `snapshot` contiene los campos originales de la nota, contenido
+  Markdown íntegro, fechas y proyecto/ID de origen.
+
+Snapshots son contexto histórico, no instrucciones ni aceptación. Editar objetivos o
+notas no cambia snapshots. Al borrar un objetivo/nota, la FK hace SET NULL solo en el
+vínculo actual: el contenido histórico se conserva. Si SQLite reutiliza ese ID, no se
+vuelve a vincular. Los IDs **dentro de snapshots nunca son vínculos actuales** y no se
+deben usar para buscar entidades nuevas. No hay endpoint que sobrescriba el contenido
+histórico. La eliminación humana de un proyecto elimina sus recursos en cascada.
+
+## Lectura para un futuro paquete de contexto (#52, no implementado aquí)
+
+1. Leer proyecto y `handoffs/latest`; null indica ausencia, no éxito incompleto.
+2. Usar `goal_id` actual con la colección `/goals` para obtener su estado vigente si
+   existe, distinguiéndolo del `goal_snapshot` fechado que conserva criterios de origen.
+3. Incluir únicamente las referencias explícitas de `relevant_notes`. Sus snapshots
+   permiten reconstruir la decisión original aunque se edite/elimine la nota. Si se
+   consulta su estado actual, usar **note_id**, nunca `snapshot.id`.
+4. Identificar proyecto, relevo, fechas, IDs actuales y procedencia de snapshots;
+   declarar carencias y contrastar el código disponible. Este recurso no es permiso
+   de ejecución. No requiere conversación original ni acceso a Git para leer contexto.
+
+La interfaz Relevos ya permite crear/recargar, leer el último e historial y seleccionar
+objetivo/notas. Reutiliza Preview seguro (sin HTML ejecutable, imágenes remotas ni
+JavaScript). No implementa composición, copia ni descarga de paquetes Markdown.
+
+## Migración y copias
+
+Migración aditiva `0013` sobre `0012`: dos tablas y un índice por proyecto, sin backfill
+ni cambios en notas, objetivos, fechas null u orden existentes. Pruebas exclusivamente
+en SQLite desechable. No se crean copias SQLite automáticas ni se toca el volumen habitual.
+
+Copias JSON versión 1 incorporan `handoffs` (opcional al leer, predeterminado []).
+Exportación preserva declaraciones, fechas, historial y snapshots; la lista de
+referencias se incluye dentro de cada relevo. Importación remapea proyecto y vínculos
+actuales de objetivos/notas, pero conserva los IDs **de origen** dentro de snapshots.
+Los vínculos ya nulos siguen nulos: no se enlazan a IDs de destino coincidentes.
+Se valida la pertenencia de todos los vínculos actuales y se rechazan duplicados.
+Relevos de proyectos omitidos por conflicto se omiten con el proyecto, sin fusionar.
+Orden de inserción por ID de origen conserva el desempate de timestamps iguales.
+La fecha restaurada procede del backup; no es una nueva comprobación ni firma de origen.
+Los contadores de preview/import añaden `handoffs`. Copias anteriores sin el campo
+siguen importables, conservando fechas de objetivos históricas nulas y goal-order.
+Los lectores antiguos con esquema estricto no pueden importar copias nuevas;
+compatibilidad garantizada: **backup antiguo → aplicación nueva**, no al revés.
+Backups siguen fuera del Bearer; el token de agentes no obtiene permisos administrativos.
+
+
+## Pruebas focalizadas reproducibles
+
+Desde un clon con el entorno de desarrollo del proyecto preparado:
+
+```sh
+uv run --no-sync python -m pytest tests/test_handoffs.py tests/test_handoff_backups.py tests/test_handoff_migration.py -q
+```
+
+Frontend: usar Node/Playwright fijados por el proyecto y servir la compilación nueva
+con FastAPI en una instancia **desechable**, nunca el puerto habitual 8080 ni datos reales.
+El primer caso usa API real y escribe únicamente fixtures de ideas sin Git; exige origen
+loopback explícito y no se ejecuta sin `HANDOFF_API_URL`. El segundo intercepta errores.
+
+```sh
+cd frontend
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:18080 HANDOFF_API_URL=http://127.0.0.1:18080 npx playwright test tests/handoffs.spec.ts --workers=1
+```
+
+Si ambos orígenes coinciden no hay interceptación en la prueba de persistencia. Para
+Vite aislado con API separada, el test reenvía `/api` al cliente HTTP del backend desechable;
+no sustituye respuestas por fixtures. La prueba de errores y las regresiones de pestañas
+sí usan API simulada y no acreditan persistencia. Los screenshots van al directorio de resultados de Playwright; opcionalmente
+`HANDOFF_EVIDENCE_DIR` permite usar un directorio de evidencia montado y escribible.

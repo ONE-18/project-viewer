@@ -21,7 +21,7 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         row = connection.execute(text("SELECT name, sync_status FROM projects")).one()
         assert tuple(row) == ("existing", "pending")
         assert "last_synced_at" in {c["name"] for c in inspect(connection).get_columns("projects")}
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0012"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0013"
         columns = {c["name"]: c for c in inspect(connection).get_columns("projects")}
         assert columns["repo_created_at"]["nullable"]
         assert columns["last_commit_at"]["nullable"]

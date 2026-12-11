@@ -110,7 +110,7 @@ def test_preview_roundtrip_remaps_links_and_skips_whole_duplicates(backup_client
     response = client.post("/api/backups/preview", json={"name": name})
     assert response.status_code == 200
     preview = response.json()
-    counts = {"projects": 1, "milestones": 1, "goals": 1, "notes": 6}
+    counts = {"projects": 1, "milestones": 1, "goals": 1, "notes": 6, "handoffs": 0}
     assert preview["counts"] == counts
     assert preview["to_add"] == dict.fromkeys(counts, 0)
     assert preview["skipped_projects"] == 1
@@ -182,7 +182,7 @@ def test_confirmations_expire_change_and_recheck_duplicates(backup_client, monke
     calls = []
     monkeypatch.setattr(client.app.state.sync_manager, "enqueue", lambda pid: calls.append(pid))
     result = client.post("/api/backups/import", json={"confirmation_id": token})
-    assert result.json() == {"created": {"projects": 0, "milestones": 0, "goals": 0, "notes": 0}, "skipped_projects": 1}
+    assert result.json() == {"created": {"projects": 0, "milestones": 0, "goals": 0, "notes": 0, "handoffs": 0}, "skipped_projects": 1}
     assert calls == []
     with Session(client.app.state.engine) as db:
         assert db.query(Project).count() == 2 and db.query(Note).count() == 6

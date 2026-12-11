@@ -43,7 +43,21 @@ La migración `0012` hace nullable `repo_url` y añade descripción vacía a pro
 
 ## Enlaces a proyectos
 
-El catálogo está en `/`. Cada proyecto usa `/projects/{nombre}` con el nombre persistido exacto codificado mediante `encodeURIComponent` (sin slug ni ID). Los enlaces admiten nueva pestaña, recarga y Atrás/Adelante; iniciar sesión conserva el destino. Un nombre inexistente, inválido o duplicado muestra un error y permite volver al catálogo, nunca selecciona otro proyecto. Renombrar invalida el enlace anterior. La pestaña se refleja en `?tab=history|goals|milestones|notes|document` (Historial, Objetivos, Hitos, Notas y Resumen). Los enlaces directos, recarga y Atrás/Adelante restauran la selección, también después del login. Sin parámetro se abre Historial, u Objetivos en proyectos sin repositorio. Pestañas desconocidas/vacías, duplicadas o Historial en un proyecto sin repositorio se normalizan mediante replaceState al valor permitido, sin crear otra entrada de historial. Cambiar pestaña conserva otros parámetros y el fragmento; abrir otro proyecto vuelve a su pestaña predeterminada. El contexto temporal de Añadir nota no se serializa ni se restaura con Atrás/Adelante. La API sigue usando sus identificadores numéricos. Solo el espacio `/projects` recibe el HTML de la SPA; API y archivos ausentes conservan sus 404.
+El catálogo está en `/`. Cada proyecto usa `/projects/{nombre}` con el nombre persistido exacto codificado mediante `encodeURIComponent` (sin slug ni ID). Los enlaces admiten nueva pestaña, recarga y Atrás/Adelante; iniciar sesión conserva el destino. Un nombre inexistente, inválido o duplicado muestra un error y permite volver al catálogo, nunca selecciona otro proyecto. Renombrar invalida el enlace anterior. La pestaña se refleja en `?tab=history|goals|milestones|notes|document|handoffs` (Historial, Objetivos, Hitos, Notas, Resumen y Relevos). Los enlaces directos, recarga y Atrás/Adelante restauran la selección, también después del login. Sin parámetro se abre Historial, u Objetivos en proyectos sin repositorio. Pestañas desconocidas/vacías, duplicadas o Historial en un proyecto sin repositorio se normalizan mediante replaceState al valor permitido, sin crear otra entrada de historial. Cambiar pestaña conserva otros parámetros y el fragmento; abrir otro proyecto vuelve a su pestaña predeterminada. El contexto temporal de Añadir nota no se serializa ni se restaura con Atrás/Adelante. La API sigue usando sus identificadores numéricos. Solo el espacio `/projects` recibe el HTML de la SPA; API y archivos ausentes conservan sus 404.
+
+## Relevos para continuar en otro equipo
+
+La pestaña **Relevos** permite guardar contexto estructurado por proyecto, con objetivo
+opcional y notas relevantes seleccionadas explícitamente. Muestra el último y conserva
+el historial inmutable de contenido; fecha UTC del servidor, autor y estado Git declarados,
+pruebas/evidencias y desconocidos explícitos. Guardar no cambia objetivos ni concede permisos.
+Funciona también sin repositorio y no transfiere código local.
+
+API de lectura/alta con Bearer y sesión humana, migración aditiva `0013`, snapshots de
+referencias resistentes a borrado/reutilización de IDs y copias JSON v1 compatibles con
+formatos anteriores. Contrato completo, límites, decisión frente a reutilizar notas y
+lectura para agentes en [docs/handoffs.md](docs/handoffs.md). No incluye aún paquetes de
+contexto copiables/descargables (#52).
 
 ## Notas Markdown
 

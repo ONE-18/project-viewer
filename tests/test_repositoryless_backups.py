@@ -52,7 +52,7 @@ def test_same_backup_idea_repository_name_collision_skips_whole_project(tmp_path
     with TestClient(create_app(Settings(data_dir=tmp_path / 'data', backups_dir=directory))) as client:
         preview = client.post('/api/backups/preview', json={'name': 'collision.json'})
         assert preview.status_code == 200, preview.text
-        assert preview.json()['to_add'] == {'projects': 1, 'goals': 1, 'milestones': 0, 'notes': 0}
+        assert preview.json()['to_add'] == {'projects': 1, 'goals': 1, 'milestones': 0, 'notes': 0, 'handoffs': 0}
         imported = client.post('/api/backups/import', json={'confirmation_id': preview.json()['confirmation_id']})
         assert imported.status_code == 200, imported.text
         assert imported.json()['created'] == preview.json()['to_add']

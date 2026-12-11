@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.models import LoginSession
 from app.backups import backups_router
 from app.github import github_router
+from app.handoffs import handoffs_router
 from app.notes import notes_router
 from app.projects import project_router
 from app.planning import planning_router
@@ -141,8 +142,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if authorization is not None:
             scheme, _, secret = authorization.partition(" ")
             paths = {
-                "GET": r"/api/projects(?:/[1-9][0-9]*(?:/(?:goals|milestones|notes|goal-order))?)?",
-                "POST": r"/api/projects/[1-9][0-9]*/(?:goals|milestones|notes)",
+                "GET": r"/api/projects(?:/[1-9][0-9]*(?:/(?:goals|milestones|notes|goal-order|handoffs(?:/(?:latest|[1-9][0-9]*))?))?)?",
+                "POST": r"/api/projects/[1-9][0-9]*/(?:goals|milestones|notes|handoffs)",
                 "PATCH": r"/api/projects/[1-9][0-9]*/(?:goals|milestones|notes)/[1-9][0-9]*",
                 "PUT": r"/api/projects/[1-9][0-9]*/goal-order",
             }
@@ -198,6 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(github_router(app, require_auth, settings.github_token))
     app.include_router(planning_router(app, require_auth))
     app.include_router(notes_router(app, require_auth))
+    app.include_router(handoffs_router(app, require_auth))
     app.include_router(backups_router(app, require_auth, settings.backups_dir))
 
     if settings.static_dir.is_dir():

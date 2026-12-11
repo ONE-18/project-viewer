@@ -107,6 +107,28 @@ class Note(Base):
     link_target: Mapped[str | None] = mapped_column(String(255))
 
 
+class Handoff(Base):
+    __tablename__ = "handoffs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    declared: Mapped[dict] = mapped_column(JSON)
+    goal_id: Mapped[int | None] = mapped_column(ForeignKey("goals.id", ondelete="SET NULL"))
+    goal_snapshot: Mapped[dict | None] = mapped_column(JSON)
+
+
+class HandoffNote(Base):
+    __tablename__ = "handoff_notes"
+
+    handoff_id: Mapped[int] = mapped_column(
+        ForeignKey("handoffs.id", ondelete="CASCADE"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    note_id: Mapped[int | None] = mapped_column(ForeignKey("notes.id", ondelete="SET NULL"))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+
+
 class GoalOrder(Base):
     __tablename__ = "goal_order"
 

@@ -1,0 +1,11 @@
+.handoffs, .handoff-record, .handoff-record section { min-width: 0; }
+.handoff-record { margin-block: 1rem; overflow-wrap: anywhere; }
+.handoff-record h5 { font-size: 1rem; margin-block: 1.5rem .5rem; }
+.handoff-record dl { display: grid; gap: .75rem; }
+.handoff-record dt { font-weight: 600; }
+.handoff-record dd { margin: .25rem 0 0; white-space: pre-wrap; }
+.handoffs .handoff-note-choice { display: flex; align-items: baseline; gap: .5rem; }
+.handoffs .handoff-note-choice input { width: auto; flex: 0 0 auto; }
+.handoffs fieldset { min-width: 0; }
+.handoffs legend { max-width: 100%; }
+.handoffs form > fieldset { display: grid; gap: 12px; border: 0; padding: 0; margin: 0; }

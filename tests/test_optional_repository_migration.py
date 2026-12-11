@@ -48,7 +48,7 @@ def test_upgrade_preserves_all_rows_indexes_foreign_keys_and_unique_url(tmp_path
         assert db.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
         assert db.exec_driver_sql('PRAGMA foreign_key_check').all() == []
         assert db.exec_driver_sql('PRAGMA integrity_check').scalar() == 'ok'
-        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0012'
+        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0013'
         assert {t: inspect(db).get_foreign_keys(t) for t in before} == foreign_keys
         assert 'ix_project_name_preserved' in {i['name'] for i in inspect(db).get_indexes('projects')}
         assert inspect(db).get_unique_constraints('projects')[0]['column_names'] == ['repo_url']

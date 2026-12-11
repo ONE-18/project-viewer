@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-const counts = { projects: 2, milestones: 3, goals: 4, notes: 5 };
+const counts = { projects: 2, milestones: 3, goals: 4, notes: 5, handoffs: 2 };
 const file = { name: 'backup-test.json', size: 1000, created_at: '2026-12-06T12:00:00Z' };
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/session', route => route.fulfill({ json: { authenticated: true, auth_required: false } }));
@@ -23,6 +23,7 @@ test('copias del servidor con análisis, cancelación y confirmación sin subir 
   await panel.getByLabel('Archivo del servidor').selectOption(file.name);
   await panel.getByRole('button', { name: 'Analizar importación' }).click();
   await expect(panel.getByRole('region', { name: 'Confirmar importación de copia' })).toContainText('Proyectos: 2');
+  await expect(panel.getByRole('region', { name: 'Confirmar importación de copia' })).toContainText('Relevos: 2');
   expect(imports).toBe(0);
   await panel.getByRole('button', { name: 'Cancelar importación' }).click();
   await expect(panel.getByRole('button', { name: 'Confirmar importación' })).toHaveCount(0);

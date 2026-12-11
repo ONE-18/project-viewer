@@ -17,7 +17,8 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.models import Goal, GoalOrder, Milestone, Note, Project
+from app.models import Goal, GoalOrder, Handoff, HandoffNote, Milestone, Note, Project
+from app.handoffs import HandoffDeclared, json_snapshot, serialize_handoff
 from app.planning import OrderMode, serialize_goal_order
 from app.git_service import validate_github_url
 
@@ -29,6 +30,7 @@ FIELDS = {
     "projects": (Project, ("id", "name", "repo_url", "created_at", "description")),
     "milestones": (Milestone, ("id", "project_id", "version", "description", "target_date", "tag_name")),
     "goals": (Goal, ("id", "project_id", "title", "description", "status", "target_date", "milestone_id", "created_at")),
+    "handoffs": (Handoff, ("id", "project_id", "created_at", "declared", "goal_id", "goal_snapshot")),
     "notes": (Note, ("id", "project_id", "title", "content", "created_at", "updated_at", "link_type", "link_target")),
 }
 
@@ -100,6 +102,30 @@ class BackupNote(StrictModel):
     link_target: Short | None
 
 
+class BackupHandoffNote(StrictModel):
+    note_id: Identifier | None
+    snapshot: BackupNote
+
+
+class BackupHandoff(StrictModel):
+    id: Identifier
+    project_id: Identifier
+    created_at: datetime
+    declared: HandoffDeclared
+    goal_id: Identifier | None
+    goal_snapshot: BackupGoal | None
+    relevant_notes: Annotated[list[BackupHandoffNote], Field(max_length=100)]
+
+    @model_validator(mode="after")
+    def complete_snapshots(self):
+        if self.goal_id is not None and self.goal_snapshot is None:
+            raise ValueError("Falta snapshot de objetivo")
+        ids = [ref.note_id for ref in self.relevant_notes if ref.note_id is not None]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Notas repetidas")
+        return self
+
+
 class Backup(StrictModel):
     version: Literal[1]
     created_at: datetime
@@ -107,6 +133,7 @@ class Backup(StrictModel):
     milestones: Annotated[list[BackupMilestone], Field(max_length=100000)]
     goals: Annotated[list[BackupGoal], Field(max_length=100000)]
     notes: Annotated[list[BackupNote], Field(max_length=100000)]
+    handoffs: Annotated[list[BackupHandoff], Field(max_length=100000)] = Field(default_factory=list)
 
     @field_validator("version", mode="before")
     @classmethod
@@ -129,7 +156,7 @@ class Backup(StrictModel):
         versions = [(m.project_id, m.version) for m in self.milestones]
         if len(versions) != len(set(versions)):
             raise ValueError("Versiones repetidas")
-        for key in ("milestones", "goals", "notes"):
+        for key in ("milestones", "goals", "notes", "handoffs"):
             for row in getattr(self, key):
                 if row.project_id not in indexes["projects"]:
                     raise ValueError("Proyecto inexistente")
@@ -163,6 +190,16 @@ class Backup(StrictModel):
                 target = rows.get(int(note.link_target))
                 if target is not None and target.project_id != note.project_id:
                     raise ValueError("Enlace a otro proyecto")
+        for handoff in self.handoffs:
+            if handoff.goal_id is not None:
+                goal = indexes["goals"].get(handoff.goal_id)
+                if goal is None or goal.project_id != handoff.project_id:
+                    raise ValueError("Objetivo del relevo ajeno o inexistente")
+            for reference in handoff.relevant_notes:
+                if reference.note_id is not None:
+                    note = indexes["notes"].get(reference.note_id)
+                    if note is None or note.project_id != handoff.project_id:
+                        raise ValueError("Nota del relevo ajena o inexistente")
         return self
 
 
@@ -289,6 +326,10 @@ def backups_router(app, require_auth, directory):
             for key, (model, fields) in FIELDS.items():
                 data[key] = [{field: getattr(row, field) for field in fields}
                              for row in db.scalars(select(model).order_by(model.id))]
+            data["handoffs"] = [
+                {key: value for key, value in serialize_handoff(db, row).items()
+                 if key != "verification"}
+                for row in db.scalars(select(Handoff).order_by(Handoff.id))]
             for project in data["projects"]:
                 order = serialize_goal_order(db, project["id"])
                 project["goal_order"] = {
@@ -354,7 +395,7 @@ def backups_router(app, require_auth, directory):
                 # Serialize duplicate detection and writes across all SQLite connections.
                 db.execute(text("BEGIN IMMEDIATE"))
                 ids, _, created = selection(db, backup)
-                projects, milestones, goals = {}, {}, {}
+                projects, milestones, goals, notes = {}, {}, {}, {}
                 for source in backup.projects:
                     if source.id not in ids:
                         continue
@@ -398,7 +439,26 @@ def backups_router(app, require_auth, directory):
                         # Deleted logical targets cannot attach to unrelated destination IDs.
                         values["link_type"] = source.link_type if target is not None else None
                         values["link_target"] = str(target) if target is not None else None
-                    db.add(Note(**values, project_id=projects[source.project_id]))
+                    row = Note(**values, project_id=projects[source.project_id])
+                    db.add(row)
+                    db.flush()
+                    notes[source.id] = row.id
+                # Preserve tie-breaking source order even for unordered imported JSON.
+                for source in sorted(backup.handoffs, key=lambda row: row.id):
+                    if source.project_id not in ids:
+                        continue
+                    row = Handoff(project_id=projects[source.project_id],
+                                  created_at=source.created_at,
+                                  declared=source.declared.model_dump(),
+                                  goal_id=goals.get(source.goal_id),
+                                  goal_snapshot=json_snapshot(source.goal_snapshot.model_dump())
+                                  if source.goal_snapshot else None)
+                    db.add(row)
+                    db.flush()
+                    for position, ref in enumerate(source.relevant_notes):
+                        db.add(HandoffNote(handoff_id=row.id, position=position,
+                                           note_id=notes.get(ref.note_id),
+                                           snapshot=json_snapshot(ref.snapshot.model_dump())))
                 db.commit()
         except SQLAlchemyError:
             raise HTTPException(409, "No se pudo importar la copia; no se aplicaron cambios") from None
