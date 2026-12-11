@@ -62,7 +62,7 @@ def test_export_all_logical_data_and_metadata_only(backup_client):
     assert set(data["projects"][0]) == {"id", "name", "repo_url", "created_at", "goal_order", "description"}
     assert data["projects"][0]["goal_order"] == {"mode": "created_desc", "manual_ids": []}
     assert set(data["goals"][0]) == {"id", "project_id", "title", "description", "status",
-                                     "target_date", "milestone_id", "created_at"}
+                                     "target_date", "milestone_id", "created_at", "completion_commit_sha"}
     assert not any(secret in path.read_text() for secret in ["PRIVATE ERROR", "password", "sessions", "github_token", "sync_status"])
     assert client.get("/api/backups").json() == {"files": [metadata]}
     second = client.post("/api/backups/export").json()
