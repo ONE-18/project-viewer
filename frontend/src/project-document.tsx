@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatProgress } from './format';
+import { GoalCompletionCommit, completionCommitMarkdown } from './goal-completion-commit';
 import { request, type Project } from './projects';
 import { NoteContent, type Note } from './notes';
 import type { Goal, Milestone } from './planning';
@@ -42,13 +43,15 @@ export function ProjectDocument({ project }: { project: Project }) {
     return <section className="document-note" key={note.id} aria-label={`Nota ${note.title}`}><h5>{note.title}</h5><p className="notice">Creada: <time dateTime={note.created_at}>{date(note.created_at)}</time> · Editada: <time dateTime={note.updated_at}>{date(note.updated_at)}</time></p><NoteContent content={note.content} /></section>;
   }
   function goalView(goal: Goal) {
-    return <section className="document-goal" key={goal.id} aria-label={`Objetivo ${goal.title}`}><h4>{goal.title}</h4><p>Estado: {statuses[goal.status]}{goal.target_date ? ` · Fecha objetivo: ${goal.target_date}` : ''}</p><p className="planning-description">{goal.description}</p>{linked('goal', goal.id).map(noteView)}</section>;
+    return <section className="document-goal" key={goal.id} aria-label={`Objetivo ${goal.title}`}><h4>{goal.title}</h4><GoalCompletionCommit sha={goal.completion_commit_sha} repoUrl={project.repo_url} /><p>Estado: {statuses[goal.status]}{goal.target_date ? ` · Fecha objetivo: ${goal.target_date}` : ''}</p><p className="planning-description">{goal.description}</p>{linked('goal', goal.id).map(noteView)}</section>;
   }
   function download() {
     const parts = [`# ${line(project.name)}`, project.repo_url || 'Sin repositorio', project.description || ''];
     const appendNotes = (items: Note[], level: number) => items.forEach(note => parts.push(`${'#'.repeat(level)} ${line(note.title)}`, `Creada: ${note.created_at} · Editada: ${note.updated_at}`, note.content));
     const appendGoal = (goal: Goal, level: number) => {
       parts.push(`${'#'.repeat(level)} ${line(goal.title)}`, `Estado: ${statuses[goal.status]}${goal.target_date ? ` · Fecha objetivo: ${goal.target_date}` : ''}`, goal.description);
+      const commit = completionCommitMarkdown(goal.completion_commit_sha, project.repo_url);
+      if (commit) parts.push(commit);
       appendNotes(linked('goal', goal.id), level + 1);
     };
     if (!notes.length) parts.push('No hay notas para mostrar.');

@@ -82,6 +82,7 @@ class Goal(Base):
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completion_commit_sha: Mapped[str | None] = mapped_column(String(40))
     target_date: Mapped[date | None] = mapped_column(Date)
     milestone_id: Mapped[int | None] = mapped_column(
         ForeignKey("milestones.id", ondelete="SET NULL")

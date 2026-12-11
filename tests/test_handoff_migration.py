@@ -22,8 +22,10 @@ def test_upgrade_0012_preserves_all_rows_and_adds_empty_history(tmp_path):
         before = {t: db.exec_driver_sql(f'SELECT * FROM {t}').all() for t in tables}
     upgrade_database(engine)
     with engine.connect() as db:
-        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0013'
-        assert {t: db.exec_driver_sql(f'SELECT * FROM {t}').all() for t in tables} == before
+        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0014'
+        for table in tables:
+            expected = [tuple(row) + (None,) for row in before[table]] if table == 'goals' else before[table]
+            assert db.exec_driver_sql(f'SELECT * FROM {table}').all() == expected
         assert db.exec_driver_sql('SELECT created_at FROM goals').scalar() is None
         assert db.exec_driver_sql('SELECT COUNT(*) FROM handoffs').scalar() == 0
         assert db.exec_driver_sql('SELECT COUNT(*) FROM handoff_notes').scalar() == 0

@@ -25,6 +25,8 @@ def trim_label(value):
     return value.strip() if isinstance(value, str) else value
 
 
+CompletionCommitSha = Annotated[str, Field(strict=True, min_length=40, max_length=40, pattern=r"^[0-9a-f]{40}$")]
+
 PlanningDate = Annotated[date | None, BeforeValidator(strict_date)]
 PlanningLabel = Annotated[str, BeforeValidator(trim_label), Field(min_length=1, max_length=200)]
 
@@ -36,6 +38,7 @@ class GoalCreate(BaseModel):
     status: Literal["pending", "in_progress", "done"] = "pending"
     target_date: PlanningDate = None
     milestone_id: StrictInt | None = None
+    completion_commit_sha: CompletionCommitSha | None = None
 
 
 class GoalPatch(GoalCreate):
@@ -96,7 +99,7 @@ def serialize_goal(goal):
         created = (created.replace(tzinfo=timezone.utc) if created.tzinfo is None
                    else created.astimezone(timezone.utc))
     return {**{key: getattr(goal, key) for key in (
-        "id", "project_id", "title", "description", "status", "target_date", "milestone_id"
+        "id", "project_id", "title", "description", "status", "target_date", "milestone_id", "completion_commit_sha"
     )}, "created_at": created}
 
 
@@ -205,6 +208,8 @@ def planning_router(app, require_auth):
             get_project(db, project_id)
             if body.milestone_id is not None:
                 get_milestone(db, project_id, body.milestone_id)
+            if body.completion_commit_sha is not None and body.status != "done":
+                raise HTTPException(422, "El commit final solo se puede asignar a objetivos completados")
             goal = Goal(project_id=project_id, created_at=datetime.now(timezone.utc),
                         **body.model_dump())
             db.add(goal)
@@ -217,7 +222,10 @@ def planning_router(app, require_auth):
             goal = get_goal(db, project_id, goal_id)
             if body.milestone_id is not None:
                 get_milestone(db, project_id, body.milestone_id)
-            for key, value in body.model_dump(exclude_unset=True).items():
+            changes = body.model_dump(exclude_unset=True)
+            if changes.get("completion_commit_sha") is not None and changes.get("status", goal.status) != "done":
+                raise HTTPException(422, "El commit final solo se puede asignar a objetivos completados")
+            for key, value in changes.items():
                 setattr(goal, key, value)
             db.commit()
             return serialize_goal(goal)

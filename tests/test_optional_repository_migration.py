@@ -43,12 +43,13 @@ def test_upgrade_preserves_all_rows_indexes_foreign_keys_and_unique_url(tmp_path
     after = snapshot(engine)
     assert after['projects'] == [tuple(before['projects'][0]) + ('',)]
     for table in before.keys() - {'projects'}:
-        assert after[table] == before[table]
+        expected = [tuple(row) + (None,) for row in before[table]] if table == 'goals' else before[table]
+        assert after[table] == expected
     with engine.begin() as db:
         assert db.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
         assert db.exec_driver_sql('PRAGMA foreign_key_check').all() == []
         assert db.exec_driver_sql('PRAGMA integrity_check').scalar() == 'ok'
-        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0013'
+        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0014'
         assert {t: inspect(db).get_foreign_keys(t) for t in before} == foreign_keys
         assert 'ix_project_name_preserved' in {i['name'] for i in inspect(db).get_indexes('projects')}
         assert inspect(db).get_unique_constraints('projects')[0]['column_names'] == ['repo_url']

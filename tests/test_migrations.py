@@ -21,7 +21,7 @@ def test_upgrade_from_phase_a_preserves_projects(tmp_path):
         row = connection.execute(text("SELECT name, sync_status FROM projects")).one()
         assert tuple(row) == ("existing", "pending")
         assert "last_synced_at" in {c["name"] for c in inspect(connection).get_columns("projects")}
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0013"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0014"
         columns = {c["name"]: c for c in inspect(connection).get_columns("projects")}
         assert columns["repo_created_at"]["nullable"]
         assert columns["last_commit_at"]["nullable"]
@@ -112,7 +112,7 @@ def test_goal_order_upgrade_from_0010_preserves_existing_rows(tmp_path):
         command.upgrade(config, "head")
         assert "goal_order" in inspect(connection).get_table_names()
         assert connection.execute(text("SELECT * FROM goal_order")).all() == []
-        assert connection.execute(text("SELECT * FROM goals ORDER BY id")).all() == before
+        assert connection.execute(text("SELECT * FROM goals ORDER BY id")).all() == [tuple(row) + (None,) for row in before]
         command.downgrade(config, "0010")
         assert "goal_order" not in inspect(connection).get_table_names()
         assert connection.execute(text("SELECT * FROM goals ORDER BY id")).all() == before

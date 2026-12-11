@@ -105,7 +105,7 @@ def test_goal_crud_defaults_and_persistence(planning):
         goal = response.json()
         assert goal == {"id": 1, "project_id": 1, "title": "Primera meta",
                         "description": "", "status": "pending", "target_date": None,
-                        "milestone_id": None, "created_at": goal["created_at"]}
+                        "milestone_id": None, "created_at": goal["created_at"], "completion_commit_sha": None}
         assert client.get(base).json() == [goal]
         response = client.patch(base + "/1", json={"status": "in_progress",
                                                      "description": "Detalle",
@@ -344,7 +344,7 @@ def test_migration_preserves_phase_b_and_enforces_constraints(planning):
             assert connection.execute(text("SELECT count(*) FROM projects")).scalar() == 2
             assert "goals" not in inspect(connection).get_table_names()
             command.upgrade(config, "head")
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0013"
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0014"
             assert connection.execute(text("SELECT count(*) FROM projects")).scalar() == 2
             assert inspect(connection).get_check_constraints("goals")
             assert len(inspect(connection).get_foreign_keys("goals")) == 2

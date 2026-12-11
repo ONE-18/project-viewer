@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Goal, GoalOrder, Handoff, HandoffNote, Milestone, Note, Project
 from app.handoffs import HandoffDeclared, json_snapshot, serialize_handoff
-from app.planning import OrderMode, serialize_goal_order
+from app.planning import CompletionCommitSha, OrderMode, serialize_goal_order
 from app.git_service import validate_github_url
 
 CONFIRM_SECONDS = 600
@@ -29,7 +29,7 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.json", re.ASCII)
 FIELDS = {
     "projects": (Project, ("id", "name", "repo_url", "created_at", "description")),
     "milestones": (Milestone, ("id", "project_id", "version", "description", "target_date", "tag_name")),
-    "goals": (Goal, ("id", "project_id", "title", "description", "status", "target_date", "milestone_id", "created_at")),
+    "goals": (Goal, ("id", "project_id", "title", "description", "status", "target_date", "milestone_id", "created_at", "completion_commit_sha")),
     "handoffs": (Handoff, ("id", "project_id", "created_at", "declared", "goal_id", "goal_snapshot")),
     "notes": (Note, ("id", "project_id", "title", "content", "created_at", "updated_at", "link_type", "link_target")),
 }
@@ -89,6 +89,7 @@ class BackupGoal(StrictModel):
     target_date: date | None
     milestone_id: Identifier | None
     created_at: datetime | None = None
+    completion_commit_sha: CompletionCommitSha | None = None
 
 
 class BackupNote(StrictModel):
