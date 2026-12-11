@@ -101,7 +101,7 @@ function App() {
   return (
     <div className="app-shell">
       <header className="site-header">
-        <div className="brand"><span className="brand-mark" aria-hidden="true">P</span><h1>Project Viewer</h1></div>
+        <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">P</span><h1>Project Viewer</h1></a>
         <div className="header-actions"><span className="personal-label">ESPACIO PERSONAL</span>{session?.authenticated && !loading && !error && <><button aria-expanded={showProjectTools} aria-controls="project-tools" onClick={() => setShowProjectTools(value => !value)}>Añadir proyectos</button><button aria-expanded={showBackups} aria-controls="backup-tools" onClick={() => setShowBackups(value => !value)}>Copias de seguridad</button></>}<button onClick={toggleTheme} aria-label={`Activar tema ${theme === 'dark' ? 'claro' : 'oscuro'}`}><span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span> Tema {theme === 'dark' ? 'claro' : 'oscuro'}</button>{session?.auth_required && session.authenticated && <button onClick={() => void logout()} disabled={submitting}>Cerrar sesión</button>}</div>
       </header>
       <main id="main">
