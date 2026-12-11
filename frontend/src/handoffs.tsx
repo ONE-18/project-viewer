@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { request, type Project } from './projects';
 import { Preview, type Note } from './notes';
 import './handoffs.css';
+import { ProjectContext } from './project-context';
 
 type GoalSnapshot = { id: number; project_id: number; title: string; description: string; status: string };
 const textFields = [
@@ -96,6 +97,7 @@ export function Handoffs({ project }: { project: Project }) {
   }
   return <section className="handoffs" aria-label="Relevos del proyecto">
     <div className="planning-actions"><h3>Relevos</h3><button disabled={busy} onClick={() => { setFields(empty()); setGoalId(''); setNoteIds([]); setSaveError(''); setEditing(true); }}>Nuevo relevo</button><button disabled={busy} onClick={() => setRetry(value => value + 1)}>Actualizar relevos</button></div>
+    <ProjectContext key={project.id} project={project} />
     <p>Contexto secuencial, no permisos: guardar no cambia objetivos, no acepta entregas ni autoriza ejecución, push, merge o despliegue. No incluyas secretos ni transcripciones completas.</p>
     {saveError && <p role="alert" className="error-message">{saveError}</p>}
     {editing && <form className="planning-form" aria-label="Formulario de relevo" onSubmit={event => void save(event)}>

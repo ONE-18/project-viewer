@@ -56,8 +56,11 @@ Funciona también sin repositorio y no transfiere código local.
 API de lectura/alta con Bearer y sesión humana, migración aditiva `0013`, snapshots de
 referencias resistentes a borrado/reutilización de IDs y copias JSON v1 compatibles con
 formatos anteriores. Contrato completo, límites, decisión frente a reutilizar notas y
-lectura para agentes en [docs/handoffs.md](docs/handoffs.md). No incluye aún paquetes de
-contexto copiables/descargables (#52).
+lectura para agentes en [docs/handoffs.md](docs/handoffs.md). Incluye **Copiar contexto para continuar**, vista previa, copia y descarga Markdown con
+fallback si falla el portapapeles. `GET /api/projects/P/context` ofrece a agentes autorizados
+la misma instantánea/Markdown: último relevo, objetivo actual y snapshot, solo notas
+explícitas, procedencia, fechas y carencias. No transfiere código ni concede permisos;
+contrasta rama/SHA/cambios locales antes de continuar. Exportar no cambia datos.
 
 ## Notas Markdown
 
