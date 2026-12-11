@@ -7,6 +7,7 @@ import { BranchPicker } from './branch-picker';
 import { ProjectDocument } from './project-document';
 
 export type Project = { description?: string; created_at?: string; repo_created_at?: string | null; last_commit_at?: string | null; id: string | number; name: string; repo_url: string | null; default_branch: string | null; last_synced_at: string | null; sync_status: 'not_configured' | 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
+type ProjectTab = 'history' | 'goals' | 'milestones' | 'notes' | 'document';
 type AccountPreview = { confirmation_id: string; account: string; total: number; to_add: number; already_added: number; private_count: number; repositories: { url: string; full_name: string; private: boolean; added: boolean }[] };
 type AccountImport = { created: number; skipped: number; projects: Project[] };
 type PullRequest = { number: number; title: string; url: string; head_ref: string; base_ref: string; head_sha?: string | null; merged_at: string };
@@ -97,15 +98,21 @@ function CommitGraph({ graph, selected, onSelect }: { graph: Graph; selected: st
 
 export function Projects({ projects: initialProjects, showTools }: { projects: Project[]; showTools: boolean }) {
   const [projects, setProjects] = useState(initialProjects);
-  const [path, setPath] = useState(window.location.pathname);
+  const [route, setRoute] = useState(() => ({ path: window.location.pathname, search: window.location.search }));
+  const { path } = route;
   useEffect(() => {
-    const changed = () => setPath(window.location.pathname);
+    const changed = () => { setNoteContext(null); setRoute({ path: window.location.pathname, search: window.location.search }); };
     window.addEventListener('popstate', changed);
     return () => window.removeEventListener('popstate', changed);
   }, []);
-  function navigate(next: string) {
-    if (window.location.pathname !== next) window.history.pushState(null, '', next);
-    setPath(next);
+  function navigate(next: string, replace = false) {
+    const target = new URL(next, window.location.origin);
+    const href = target.pathname + target.search + target.hash;
+    if (window.location.pathname + window.location.search + window.location.hash !== href) {
+      if (replace) window.history.replaceState(null, '', href);
+      else window.history.pushState(null, '', href);
+    }
+    setRoute({ path: target.pathname, search: target.search });
   }
   let routeError = '';
   let name: string | null = null;
@@ -143,11 +150,26 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   const importing = useRef(false);
   const [pollRetry, setPollRetry] = useState(0);
   const [branches, setBranches] = useState<string[]>([]);
-  const [tab, setTab] = useState<'history' | 'goals' | 'milestones' | 'notes' | 'document'>('history');
+  const tabParams = new URLSearchParams(route.search);
+  const requestedTab = tabParams.get('tab');
+  const defaultTab: ProjectTab = project?.repo_url === null ? 'goals' : 'history';
+  const tab: ProjectTab = requestedTab && ['history', 'goals', 'milestones', 'notes', 'document'].includes(requestedTab)
+    && !(requestedTab === 'history' && project?.repo_url === null) ? requestedTab as ProjectTab : defaultTab;
+  function setTab(next: ProjectTab) {
+    const params = new URLSearchParams(route.search);
+    params.set('tab', next);
+    navigate(`${path}?${params.toString()}${window.location.hash}`);
+  }
+  useEffect(() => {
+    const params = new URLSearchParams(route.search);
+    if (!project || !params.has('tab') || (params.get('tab') === tab && params.getAll('tab').length === 1)) return;
+    params.set('tab', tab);
+    navigate(`${path}?${params.toString()}${window.location.hash}`, true);
+  }, [path, route.search, project?.id, tab]);
   const [noteContext, setNoteContext] = useState<(NoteContext & { projectId: string | number }) | null>(null);
   useLayoutEffect(() => {
     setNoteContext(null); setBranch(previous => previous.length ? [] : previous); setBranches([]); setGraph(null);
-    setSha(''); setDetail(null); setError(''); setDetailError(''); setTab(project?.repo_url === null ? 'goals' : 'history');
+    setSha(''); setDetail(null); setError(''); setDetailError('');
   }, [path, project?.id]);
   function addContextNote(context: NoteContext) {
     if (!project) return;

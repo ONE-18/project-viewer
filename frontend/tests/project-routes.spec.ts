@@ -18,9 +18,13 @@ test('real project link opens exact encoded name and survives reload and history
   await expect(page.getByRole('heading', { name: project.name, exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
   await page.goBack();
+  await expect(page.getByRole('tab', { name: 'Historial', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
   await expect(page.getByRole('region', { name: 'Catálogo de proyectos' })).toBeVisible();
   await page.goForward();
   await expect(page.getByRole('tab', { name: 'Historial', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.goForward();
+  await expect(page.getByRole('tab', { name: 'Objetivos', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
 
 for (const invalid of ['/projects', '/projects/', '/projects/a/b', '/projects/%ZZ', '/projects/%E0%A4%A', '/projects/missing']) {
@@ -53,12 +57,15 @@ test('password login retains destination without loading private projects before
   await page.route('**/api/session', route => route.fulfill({ json: { authenticated: loggedIn, auth_required: true } }));
   await page.route('**/api/login', route => { loggedIn = true; return route.fulfill({ json: { ok: true } }); });
   await page.route('**/api/projects', route => { privateReads++; return route.fulfill({ json: [project] }); });
-  await page.goto(path);
+  await page.route('**/api/projects/7/notes', route => route.fulfill({ json: [] }));
+  await page.goto(path + '?tab=notes');
   await expect(page.getByRole('heading', { name: 'Accede a tu espacio' })).toBeVisible();
   expect(privateReads).toBe(0);
   await page.getByLabel('Contraseña', { exact: true }).fill('test-only');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: project.name, exact: true })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(path);
+  expect(new URL(page.url()).searchParams.get('tab')).toBe('notes');
+  await expect(page.getByRole('tab', { name: 'Notas', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
 
