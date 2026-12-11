@@ -16,3 +16,4 @@ backups/
 *.sqlite3*
 .stfolder/
 /actualizar-lxc.cmd
+*syncthing*
