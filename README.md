@@ -31,6 +31,16 @@ uv run --no-sync ruff check app tests migrations
 # ejecutar tests/graph.spec.ts con la versión Playwright del package-lock.json.
 ```
 
+## Proyectos sin repositorio
+
+En **Añadir proyectos → Empieza con una idea**, indica un nombre y, opcionalmente, idea/alcance. Se guarda un proyecto local con `repo_url: null` y `sync_status: not_configured`, sin clonar ni consultar GitHub. Abre directamente Objetivos y permite usar hitos, notas generales y notas enlazadas a objetivos/hitos. No ofrece historial, ramas, sincronización ni enlaces Git; el catálogo puede filtrarlos con **Sin repositorio** y los excluye del progreso de sincronización. El resumen y su descarga incluyen la idea/alcance.
+
+API compatible: `POST /api/projects` conserva `{"url":"https://github.com/cuenta/repo"}`; sin repositorio admite `{"name":"Mi idea","description":"Idea y alcance"}` (también `url: null`). Nombre recortado, 1–200 caracteres, sin controles ni `.`/`..`; descripción hasta 20 000 caracteres. Se rechazan con 409 los nombres que harían ambigua la ruta de un proyecto sin repositorio. Las importaciones omiten proyectos completos en conflicto, sin mezclar sus notas. No se implementa vinculación posterior con Git en esta entrega.
+
+Copias JSON v1: incluyen descripción y URL nula; las anteriores sin descripción siguen admitiéndose. Para ideas se usa el nombre exacto como identidad al importar: repetir una importación no duplica el proyecto y una colisión no sobrescribe datos existentes.
+
+La migración `0012` hace nullable `repo_url` y añade descripción vacía a proyectos anteriores. Reconstruye la tabla padre conservando IDs, índices y referencias: `app.database.upgrade_database` desactiva FK **antes** de `BEGIN IMMEDIATE`, ejecuta Alembic en una transacción explícita, comprueba `foreign_key_check`/`integrity_check` antes de confirmar y restablece FK incluso al fallar. No ejecutar esta revisión mediante una conexión externa con FK activas dentro de una transacción. El downgrade se niega si quedan ideas sin repositorio; no inventa URLs ni elimina proyectos.
+
 ## Enlaces a proyectos
 
 El catálogo está en `/`. Cada proyecto usa `/projects/{nombre}` con el nombre persistido exacto codificado mediante `encodeURIComponent` (sin slug ni ID). Los enlaces admiten nueva pestaña, recarga y Atrás/Adelante; iniciar sesión conserva el destino. Un nombre inexistente, inválido o duplicado muestra un error y permite volver al catálogo, nunca selecciona otro proyecto. Renombrar invalida el enlace anterior. Las pestañas no forman parte de la URL; cambiar de proyecto restablece la selección local. La API sigue usando sus identificadores numéricos. Solo el espacio `/projects` recibe el HTML de la SPA; API y archivos ausentes conservan sus 404.

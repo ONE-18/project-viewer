@@ -18,7 +18,7 @@ export function NoteContent({ content }: { content: string }) {
   return content.trim() ? <details className="note-content" open><summary>Contenido de la nota</summary><Preview content={content} /></details> : null;
 }
 
-export function Notes({ projectId, initialContext }: { projectId: string | number; initialContext?: NoteContext }) {
+export function Notes({ projectId, initialContext, hasRepository = true }: { projectId: string | number; initialContext?: NoteContext; hasRepository?: boolean }) {
   const base = `projects/${encodeURIComponent(projectId)}/notes`;
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +94,7 @@ export function Notes({ projectId, initialContext }: { projectId: string | numbe
       <fieldset disabled={busy}>
         <label>Título<input autoFocus required maxLength={200} value={fields.title} onChange={e => setFields({ ...fields, title: e.target.value })} /></label>
         <label>Contenido Markdown<textarea maxLength={100000} value={fields.content} onChange={e => setFields({ ...fields, content: e.target.value })} /></label>
-        <label>Tipo de enlace<select value={fields.link_type || ''} onChange={e => setFields({ ...fields, link_type: (e.target.value || null) as Note['link_type'], link_target: null })}><option value="">Sin enlace</option><option value="commit">Commit</option><option value="branch">Rama</option><option value="milestone">Hito</option><option value="goal">Objetivo</option></select></label>
+        <label>Tipo de enlace<select value={fields.link_type || ''} onChange={e => setFields({ ...fields, link_type: (e.target.value || null) as Note['link_type'], link_target: null })}><option value="">Sin enlace</option>{hasRepository && <><option value="commit">Commit</option><option value="branch">Rama</option></>}<option value="milestone">Hito</option><option value="goal">Objetivo</option></select></label>
         {fields.link_type === 'commit' && <label>SHA completo<input required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value })} placeholder="40 caracteres hexadecimales" /></label>}
         {fields.link_type === 'branch' && <label>Rama existente<input required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value })} /></label>}
         {fields.link_type === 'milestone' && <>

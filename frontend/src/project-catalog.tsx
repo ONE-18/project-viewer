@@ -11,7 +11,7 @@ type Preferences = {
 };
 const storageKey = 'project-viewer-catalog';
 const defaults: Preferences = { view: 'list', query: '', account: 'all', status: 'all', sort: 'name_asc' };
-const statuses = { pending: 'Pendiente', syncing: 'Sincronizando', ready: 'Sincronizado', error: 'Error' };
+const statuses = { not_configured: 'Sin repositorio', pending: 'Pendiente', syncing: 'Sincronizando', ready: 'Sincronizado', error: 'Error' };
 function restore(): Preferences {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(storageKey) || 'null');
@@ -21,13 +21,13 @@ function restore(): Preferences {
       view: saved.view === 'grid' ? 'grid' : 'list',
       query: typeof saved.query === 'string' ? saved.query : '',
       account: typeof saved.account === 'string' && saved.account ? saved.account.toLowerCase() : 'all',
-      status: ['all', 'pending', 'syncing', 'ready', 'error'].includes(String(saved.status)) ? saved.status as Preferences['status'] : 'all',
+      status: ['all', 'not_configured', 'pending', 'syncing', 'ready', 'error'].includes(String(saved.status)) ? saved.status as Preferences['status'] : 'all',
       sort: ['name_asc', 'name_desc', 'created_desc', 'synced_desc', 'repo_created_desc', 'commit_desc'].includes(String(saved.sort)) ? saved.sort as Preferences['sort'] : 'name_asc',
     };
   } catch { return { ...defaults }; }
 }
 function owner(project: Project): string {
-  try { return new URL(project.repo_url).pathname.split('/').filter(Boolean)[0] || ''; }
+  try { return new URL(project.repo_url || '').pathname.split('/').filter(Boolean)[0] || ''; }
   catch { return ''; }
 }
 function timestamp(value: string | null | undefined): number | null {
@@ -41,10 +41,11 @@ function ProjectDate({ value, label, missing }: { value: string | null | undefin
 
 export function ProjectCatalog({ projects, onSelect, onSync, busy }: { projects: Project[]; onSelect: (project: Project) => void; onSync: () => void; busy: boolean }) {
   const [preferences, setPreferences] = useState<Preferences>(restore);
+  const repositoryCount = projects.filter(project => project.repo_url !== null).length;
   const pendingCount = projects.filter(project => project.sync_status === 'pending' || project.sync_status === 'syncing').length;
-  const completedCount = projects.length - pendingCount;
+  const completedCount = repositoryCount - pendingCount;
   const errorCount = projects.filter(project => project.sync_status === 'error').length;
-  const percent = projects.length ? Math.floor(completedCount / projects.length * 100) : 0;
+  const percent = repositoryCount ? Math.floor(completedCount / repositoryCount * 100) : 0;
   const syncing = projects.filter(project => project.sync_status === 'syncing');
   const { view, query, account, status, sort } = preferences;
   useEffect(() => {
@@ -92,21 +93,21 @@ export function ProjectCatalog({ projects, onSelect, onSync, busy }: { projects:
     </div>
     <div className="catalog-toolbar">
       <p role="status" aria-label="Resultados del catálogo" aria-live="polite">{visible.length} de {projects.length} proyectos</p>
-      <button type="button" disabled={busy || pendingCount > 0} onClick={onSync} title="Sincroniza todos los proyectos, incluidos los ocultos por los filtros">Sincronizar todos</button>
+      <button type="button" disabled={busy || pendingCount > 0 || !repositoryCount} onClick={onSync} title="Sincroniza los proyectos con repositorio, incluidos los ocultos por los filtros">Sincronizar todos</button>
       <button type="button" onClick={() => setPreferences(previous => ({ ...previous, query: '', account: 'all', status: 'all' }))}>Limpiar filtros</button>
       <div role="group" aria-label="Vista del catálogo">
         <button type="button" aria-pressed={view === 'list'} onClick={() => change('view', 'list')}>Lista</button>
         <button type="button" aria-pressed={view === 'grid'} onClick={() => change('view', 'grid')}>Cuadrícula</button>
       </div>
     </div>
-    {projects.length > 0 && <div className="catalog-sync-progress">
-      <p role="status" aria-label="Sincronización global" aria-live="polite">{pendingCount > 0 ? 'Sincronizando' : errorCount ? 'Finalizada con errores' : 'Sincronización completada'}: {completedCount} de {projects.length} proyectos finalizados · {percent}% · Correctos: {completedCount - errorCount} · Errores: {errorCount}. {pendingCount > 0 && `${pendingCount} pendientes o sincronizándose.`}</p>
-      <progress aria-label="Progreso de sincronización" aria-valuetext={`${completedCount} de ${projects.length} proyectos finalizados (${percent}%), ${errorCount} errores`} value={completedCount} max={projects.length} />
+    {repositoryCount > 0 && <div className="catalog-sync-progress">
+      <p role="status" aria-label="Sincronización global" aria-live="polite">{pendingCount > 0 ? 'Sincronizando' : errorCount ? 'Finalizada con errores' : 'Sincronización completada'}: {completedCount} de {repositoryCount} proyectos finalizados · {percent}% · Correctos: {completedCount - errorCount} · Errores: {errorCount}. {pendingCount > 0 && `${pendingCount} pendientes o sincronizándose.`}</p>
+      <progress aria-label="Progreso de sincronización" aria-valuetext={`${completedCount} de ${repositoryCount} proyectos finalizados (${percent}%), ${errorCount} errores`} value={completedCount} max={repositoryCount} />
       {syncing.length > 0 && <p className="catalog-sync-current">En curso: {syncing.map(project => project.name).join(', ')}</p>}
     </div>}
     {!visible.length ? <div className="catalog-empty"><h3>{projects.length ? 'No hay coincidencias' : 'Todavía no hay proyectos'}</h3><p>{projects.length ? 'Prueba otra búsqueda o limpia los filtros.' : 'Añade un repositorio de GitHub para empezar.'}</p></div> : <ul className={`catalog-items catalog-${view}`}>
       {visible.map(project => <li key={project.id}><a href={`/projects/${encodeURIComponent(project.name)}`} className="catalog-project" aria-label={`Abrir proyecto ${project.name}`} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onSelect(project); } }}>
-        <span className="catalog-identity"><span className="catalog-account">{owner(project) || 'Cuenta no disponible'}</span><strong>{project.name}</strong></span>
+        <span className="catalog-identity"><span className="catalog-account">{project.repo_url === null ? 'Sin repositorio' : owner(project) || 'Cuenta no disponible'}</span><strong>{project.name}</strong></span>
         <span className={`catalog-status catalog-status-${project.sync_status}`}>{statuses[project.sync_status]}</span>
         <span className="catalog-dates"><ProjectDate label="Creado en GitHub" value={project.repo_created_at} missing="Fecha de creación no disponible" /><ProjectDate label="Último commit" value={project.last_commit_at} missing="Sin commits o pendiente de sincronizar" /><ProjectDate label="Incorporado" value={project.created_at} missing="Fecha no disponible" /><ProjectDate label="Última sincronización" value={project.last_synced_at} missing="Sin fecha de sincronización" /></span>
       </a></li>)}

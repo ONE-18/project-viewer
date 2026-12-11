@@ -136,6 +136,8 @@ def planning_router(app, require_auth):
 
     def read_tags(db, project_id):
         project = get_project(db, project_id)
+        if project.repo_url is None:
+            return []
         if project.sync_status in {"pending", "syncing"}:
             raise HTTPException(409, "Sincronización en curso")
         if project.last_synced_at is None:

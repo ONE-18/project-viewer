@@ -84,7 +84,7 @@ function App() {
       setSession(nextSession);
       if (!nextSession.auth_required || nextSession.authenticated) {
         const projects = await api<Project[]>('projects');
-        if (!Array.isArray(projects) || projects.some(p => !p.id || !p.name || !p.repo_url || !['pending', 'syncing', 'ready', 'error'].includes(p.sync_status))) {
+        if (!Array.isArray(projects) || projects.some(p => !p.id || !p.name || (p.repo_url === null ? p.sync_status !== 'not_configured' : typeof p.repo_url !== 'string' || !p.repo_url || !['pending', 'syncing', 'ready', 'error'].includes(p.sync_status)))) {
           throw new Error('Respuesta de proyectos no válida.');
         }
         setProjects(projects);

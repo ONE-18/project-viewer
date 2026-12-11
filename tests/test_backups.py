@@ -59,7 +59,7 @@ def test_export_all_logical_data_and_metadata_only(backup_client):
     assert len(data["projects"]) == 1 and len(data["notes"]) == 6
     assert data["notes"][3]["link_target"] == "a" * 40
     assert data["notes"][0]["created_at"].startswith("2026-01-02T03:04:05")
-    assert set(data["projects"][0]) == {"id", "name", "repo_url", "created_at", "goal_order"}
+    assert set(data["projects"][0]) == {"id", "name", "repo_url", "created_at", "goal_order", "description"}
     assert data["projects"][0]["goal_order"] == {"mode": "created_desc", "manual_ids": []}
     assert set(data["goals"][0]) == {"id", "project_id", "title", "description", "status",
                                      "target_date", "milestone_id", "created_at"}

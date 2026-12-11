@@ -26,7 +26,7 @@ CONFIRM_SECONDS = 600
 MAX_BYTES = 32 * 1024 * 1024
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.json", re.ASCII)
 FIELDS = {
-    "projects": (Project, ("id", "name", "repo_url", "created_at")),
+    "projects": (Project, ("id", "name", "repo_url", "created_at", "description")),
     "milestones": (Milestone, ("id", "project_id", "version", "description", "target_date", "tag_name")),
     "goals": (Goal, ("id", "project_id", "title", "description", "status", "target_date", "milestone_id", "created_at")),
     "notes": (Note, ("id", "project_id", "title", "content", "created_at", "updated_at", "link_type", "link_target")),
@@ -58,14 +58,15 @@ class BackupGoalOrder(StrictModel):
 class BackupProject(StrictModel):
     id: Identifier
     name: Label
-    repo_url: Annotated[str, Field(max_length=500)]
+    repo_url: Annotated[str, Field(max_length=500)] | None
+    description: Annotated[str, Field(max_length=20000)] = ""
     created_at: datetime
     goal_order: BackupGoalOrder | None = None
 
     @field_validator("repo_url")
     @classmethod
     def repository(cls, value):
-        return validate_github_url(value)
+        return validate_github_url(value) if value is not None else None
 
 
 class BackupMilestone(StrictModel):
@@ -122,7 +123,7 @@ class Backup(StrictModel):
             indexes[key] = {row.id: row for row in rows}
             if len(indexes[key]) != len(rows):
                 raise ValueError("Identificadores repetidos")
-        urls = [p.repo_url.casefold() for p in self.projects]
+        urls = [p.repo_url.casefold() for p in self.projects if p.repo_url is not None]
         if len(urls) != len(set(urls)):
             raise ValueError("Repositorios repetidos")
         versions = [(m.project_id, m.version) for m in self.milestones]
@@ -204,8 +205,23 @@ def read_backup(directory, name):
 
 
 def selection(db, backup):
-    existing = {validate_github_url(url).casefold() for url in db.scalars(select(Project.repo_url))}
-    ids = {p.id for p in backup.projects if p.repo_url.casefold() not in existing}
+    rows = list(db.scalars(select(Project)))
+    existing = {validate_github_url(p.repo_url).casefold() for p in rows if p.repo_url is not None}
+    names = {p.name for p in rows}
+    idea_names = {p.name for p in rows if p.repo_url is None}
+    # No URL means no repository identity: use the persisted route name. Skip
+    # a whole conflicting project, never merge children into an unrelated idea.
+    ids = set()
+    for project in backup.projects:
+        if project.repo_url is None:
+            duplicate = project.name in names
+        else:
+            duplicate = project.repo_url.casefold() in existing or project.name in idea_names
+        if not duplicate:
+            ids.add(project.id)
+            names.add(project.name)
+            if project.repo_url is None:
+                idea_names.add(project.name)
     counts = {key: len(getattr(backup, key)) for key in FIELDS}
     to_add = {key: sum((row.id if key == "projects" else row.project_id) in ids
                        for row in getattr(backup, key)) for key in FIELDS}
@@ -342,11 +358,13 @@ def backups_router(app, require_auth, directory):
                 for source in backup.projects:
                     if source.id not in ids:
                         continue
-                    row = Project(**source.model_dump(exclude={"id", "goal_order"}), sync_status="pending")
+                    row = Project(**source.model_dump(exclude={"id", "goal_order"}),
+                                  sync_status="pending" if source.repo_url else "not_configured")
                     db.add(row)
                     db.flush()
                     projects[source.id] = row.id
-                    inserted.append(row.id)
+                    if source.repo_url is not None:
+                        inserted.append(row.id)
                 for source in backup.milestones:
                     if source.project_id not in ids:
                         continue

@@ -148,7 +148,7 @@ def github_router(app, require_auth, token):
                     del previews[key]
             records = account_repositories(token, account)
             with Session(app.state.engine) as db:
-                existing = {url.lower() for url in db.scalars(select(Project.repo_url))}
+                existing = {url.lower() for url in db.scalars(select(Project.repo_url)) if url is not None}
             records = [{**r, "added": r["url"].lower() in existing} for r in records]
             confirmation_id = secrets.token_urlsafe(32)
             if len(previews) >= 8:
@@ -170,9 +170,11 @@ def github_router(app, require_auth, token):
             created = []
             skipped = 0
             with Session(app.state.engine) as db:
-                existing = {url.lower() for url in db.scalars(select(Project.repo_url))}
+                db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                existing = {url.lower() for url in db.scalars(select(Project.repo_url)) if url is not None}
+                idea_names = set(db.scalars(select(Project.name).where(Project.repo_url.is_(None))))
                 for repo in preview[1]:
-                    if repo["url"].lower() in existing:
+                    if repo["url"].lower() in existing or repo["full_name"] in idea_names:
                         skipped += 1
                         continue
                     project = Project(name=repo["full_name"], repo_url=repo["url"], sync_status="pending")
@@ -197,7 +199,7 @@ def github_router(app, require_auth, token):
         finally:
             lock.release()
         with Session(app.state.engine) as db:
-            existing = {url.lower() for url in db.scalars(select(Project.repo_url))}
+            existing = {url.lower() for url in db.scalars(select(Project.repo_url)) if url is not None}
         return {"repositories": [{**r, "added": r["url"].lower() in existing} for r in repositories],
                 "page": page, "has_more": has_more}
 

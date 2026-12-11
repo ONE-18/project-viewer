@@ -20,7 +20,8 @@ class Project(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
-    repo_url: Mapped[str] = mapped_column(String(500), unique=True)
+    repo_url: Mapped[str | None] = mapped_column(String(500), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
     default_branch: Mapped[str | None] = mapped_column(String(255))
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     repo_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -9,8 +9,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from alembic import command
-from alembic.config import Config
+
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -76,11 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
 
-        config = Config(str(ROOT / "alembic.ini"))
-        with engine.begin() as connection:
-            connection.exec_driver_sql("PRAGMA journal_mode=WAL")
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+        from app.database import upgrade_database
+        upgrade_database(engine)
         app.state.engine = engine
         from app.git_service import GitService
         app.state.git_service = GitService(settings.data_dir / "repos", settings.github_token)

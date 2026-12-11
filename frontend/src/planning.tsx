@@ -30,7 +30,7 @@ function compareGoals(a: Goal, b: Goal) {
   return Number(b.id) - Number(a.id);
 }
 
-export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'goals' | 'milestones'; onAddNote: (context: NoteContext) => void }) {
+export function Planning({ projectId, tab, onAddNote, hasRepository = true }: { projectId: Id; tab: 'goals' | 'milestones'; onAddNote: (context: NoteContext) => void; hasRepository?: boolean }) {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [order, setOrder] = useState<GoalOrder>({ mode: 'created_desc', goal_ids: [], revision: 0 });
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -61,12 +61,12 @@ export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'g
   }, [projectId, retry]);
   useEffect(() => { setEditingGoal(null); setEditingMilestone(null); setActionError(''); }, [tab]);
   useEffect(() => {
-    if (tab !== 'milestones') return;
+    if (tab !== 'milestones' || !hasRepository) return;
     const abort = new AbortController();
     setTagsLoading(true); setTagsError('');
     void request<{ name: string; sha: string }[]>(`${base}/tags`, { signal: abort.signal }).then(next => { if (!abort.signal.aborted) setTags(next); }).catch(e => { if (!abort.signal.aborted) setTagsError(e.message); }).finally(() => { if (!abort.signal.aborted) setTagsLoading(false); });
     return () => abort.abort();
-  }, [projectId, tab, tagsRetry]);
+  }, [projectId, tab, tagsRetry, hasRepository]);
   function editMilestone(milestone: Milestone | 'new') {
     setEditingMilestone(milestone); setActionError('');
     setMilestoneFields(milestone === 'new' ? { ...emptyMilestone } : { version: milestone.version, description: milestone.description, target_date: milestone.target_date, tag_name: milestone.tag_name });
@@ -135,7 +135,7 @@ export function Planning({ projectId, tab, onAddNote }: { projectId: Id; tab: 'g
         <label>Versión<input autoFocus required maxLength={200} value={milestoneFields.version} onChange={e => setMilestoneFields({ ...milestoneFields, version: e.target.value })} /></label>
         <label htmlFor="milestone-description">Descripción</label><textarea id="milestone-description" maxLength={20000} value={milestoneFields.description} onChange={e => setMilestoneFields({ ...milestoneFields, description: e.target.value })} />
         <label>Fecha objetivo<input type="date" value={milestoneFields.target_date || ''} onChange={e => setMilestoneFields({ ...milestoneFields, target_date: e.target.value || null })} /></label>
-        <label>Tag existente<select aria-label="Tag existente" value={milestoneFields.tag_name || ''} onChange={e => setMilestoneFields({ ...milestoneFields, tag_name: e.target.value || null })}><option value="">Sin tag</option>{milestoneFields.tag_name && !tags.some(t => t.name === milestoneFields.tag_name) && <option value={milestoneFields.tag_name}>{milestoneFields.tag_name} (actual)</option>}{tags.map(tag => <option key={tag.name} value={tag.name}>{tag.name}</option>)}</select></label>
+        {hasRepository && <label>Tag existente<select aria-label="Tag existente" value={milestoneFields.tag_name || ''} onChange={e => setMilestoneFields({ ...milestoneFields, tag_name: e.target.value || null })}><option value="">Sin tag</option>{milestoneFields.tag_name && !tags.some(t => t.name === milestoneFields.tag_name) && <option value={milestoneFields.tag_name}>{milestoneFields.tag_name} (actual)</option>}{tags.map(tag => <option key={tag.name} value={tag.name}>{tag.name}</option>)}</select></label>}
         <div className="planning-actions"><button disabled={busy} type="submit">Guardar hito</button><button disabled={busy} type="button" onClick={() => setEditingMilestone(null)}>Cancelar</button></div>
       </form>}
       {!milestones.length ? <p>Todavía no hay hitos.</p> : <div className="goal-list">{milestones.map(m => <article className="planning-card" key={m.id}><h4>{m.version}</h4><p className="planning-description">{m.description}</p>{m.target_date && <p>Fecha objetivo: <time dateTime={m.target_date}>{m.target_date}</time></p>}<p>Tag: {m.tag_name || 'Sin tag'}</p><progress aria-label={`Progreso de ${m.version}`} max={100} value={m.progress} /><p>{m.completed_goals} de {m.total_goals} objetivos completados · {formatProgress(m.progress)}%</p><div className="planning-actions"><button disabled={busy} onClick={() => onAddNote({ link_type: 'milestone', link_target: String(m.id) })}>Añadir nota</button><button disabled={busy} onClick={() => editMilestone(m)}>Editar hito</button><button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el hito «${m.version}»? Sus objetivos se conservarán sin hito.`)) void mutate(`milestones/${encodeURIComponent(m.id)}`, 'DELETE'); }}>Eliminar hito</button></div></article>)}</div>}

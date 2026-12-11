@@ -45,7 +45,7 @@ export function ProjectDocument({ project }: { project: Project }) {
     return <section className="document-goal" key={goal.id} aria-label={`Objetivo ${goal.title}`}><h4>{goal.title}</h4><p>Estado: {statuses[goal.status]}{goal.target_date ? ` · Fecha objetivo: ${goal.target_date}` : ''}</p><p className="planning-description">{goal.description}</p>{linked('goal', goal.id).map(noteView)}</section>;
   }
   function download() {
-    const parts = [`# ${line(project.name)}`, project.repo_url];
+    const parts = [`# ${line(project.name)}`, project.repo_url || 'Sin repositorio', project.description || ''];
     const appendNotes = (items: Note[], level: number) => items.forEach(note => parts.push(`${'#'.repeat(level)} ${line(note.title)}`, `Creada: ${note.created_at} · Editada: ${note.updated_at}`, note.content));
     const appendGoal = (goal: Goal, level: number) => {
       parts.push(`${'#'.repeat(level)} ${line(goal.title)}`, `Estado: ${statuses[goal.status]}${goal.target_date ? ` · Fecha objetivo: ${goal.target_date}` : ''}`, goal.description);
@@ -71,7 +71,7 @@ export function ProjectDocument({ project }: { project: Project }) {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <section className="project-document"><div className="planning-actions"><h3>Resumen del proyecto</h3><button onClick={download}>Descargar Markdown</button><button onClick={() => setRetry(value => value + 1)}>Actualizar resumen</button></div><p className="notice">Vista de lectura. Solo muestra elementos con notas, excepto las vinculadas a commits. Conserva los hitos que contienen objetivos con notas. Edita el contenido desde Objetivos, Hitos o Notas.</p>
-    <article aria-label="Resumen del proyecto"><h1>{project.name}</h1><p>{project.repo_url}</p>
+    <article aria-label="Resumen del proyecto"><h1>{project.name}</h1><p>{project.repo_url || 'Sin repositorio'}</p>{project.description && <p className="planning-description">{project.description}</p>}
       {!notes.length && <p>No hay notas para mostrar.</p>}
       {visibleMilestones.length > 0 && <h2>Hitos</h2>}{visibleMilestones.map(m => <section className="document-milestone" aria-label={`Hito ${m.version}`} key={m.id}><h3>{m.version}</h3><p className="planning-description">{m.description}</p><p>Fecha objetivo: {m.target_date || 'Sin fecha'} · Tag: {m.tag_name || 'Sin tag'}</p><p>{m.completed_goals} de {m.total_goals} objetivos completados · {formatProgress(m.progress)}%</p>{linked('milestone', m.id).map(noteView)}{visibleGoals.filter(goal => sameId(goal.milestone_id, m.id)).map(goalView)}</section>)}
       {unassigned.length > 0 && <section aria-label="Objetivos sin hito"><h2>Objetivos sin hito</h2>{unassigned.map(goalView)}</section>}

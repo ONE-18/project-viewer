@@ -26,7 +26,7 @@ class SyncManager:
             self.pending.add(project_id)
             with Session(self.engine) as db:
                 project = db.get(Project, project_id)
-                if project is None:
+                if project is None or project.repo_url is None:
                     self.pending.remove(project_id)
                     return False
                 project.sync_status = "pending"
@@ -40,7 +40,7 @@ class SyncManager:
             if self.closing:
                 return False
             with Session(self.engine) as db:
-                for project in db.scalars(select(Project)):
+                for project in db.scalars(select(Project).where(Project.repo_url.is_not(None))):
                     if project.id not in self.pending:
                         project.sync_status = "pending"
                         project.sync_error = None
@@ -52,7 +52,7 @@ class SyncManager:
         """Called with the manager lock held; persisted jobs exceed worker capacity."""
         with Session(self.engine) as db:
             waiting = list(db.scalars(select(Project.id).where(
-                Project.sync_status == "pending").order_by(Project.id)))
+                Project.sync_status == "pending", Project.repo_url.is_not(None)).order_by(Project.id)))
         for project_id in waiting:
             if len(self.pending) >= 32:
                 break

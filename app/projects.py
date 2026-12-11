@@ -1,7 +1,7 @@
 """Repository API; only metadata persists in SQLite, history stays in Git."""
 from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,7 +10,18 @@ from app.models import Project
 
 
 class ProjectBody(BaseModel):
-    url: str = Field(min_length=1, max_length=500)
+    url: str | None = Field(default=None, min_length=1, max_length=500)
+    name: str | None = Field(default=None, max_length=200)
+    description: str = Field(default="", max_length=20000)
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value):
+        if value is not None:
+            value = value.strip()
+            if not value or value in {'.', '..'} or any(ord(c) < 32 or ord(c) == 127 for c in value):
+                raise ValueError("Indica un nombre de proyecto válido")
+        return value
 
 
 def serialize(project):
@@ -24,6 +35,7 @@ def serialize(project):
         "id": project.id,
         "name": project.name,
         "repo_url": project.repo_url,
+        "description": project.description,
         "created_at": utc(project.created_at),
         "repo_created_at": utc(project.repo_created_at),
         "last_commit_at": utc(project.last_commit_at),
@@ -53,12 +65,20 @@ def project_router(app, require_auth):
     @router.post("", status_code=201)
     def create_project(body: ProjectBody):
         try:
-            url = validate_github_url(body.url)
+            url = validate_github_url(body.url) if body.url is not None else None
         except ValueError:
             raise HTTPException(422, "Usa una URL HTTPS de github.com sin credenciales ni parámetros")
         with Session(app.state.engine) as db:
-            project = Project(name=url.rsplit("/", 1)[-1].removesuffix(".git"), repo_url=url,
-                              sync_status="pending")
+            if url is None and body.name is None:
+                raise HTTPException(422, "Indica un nombre para el proyecto sin repositorio")
+            name = url.rsplit("/", 1)[-1].removesuffix(".git") if url else body.name
+            # Serialize name checks and insertion; routes use the exact persisted name.
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            if db.scalar(select(Project.id).where(Project.name == name,
+                         (Project.repo_url.is_(None) if url else True))) is not None:
+                raise HTTPException(409, "Ya existe un proyecto con ese nombre")
+            project = Project(name=name, repo_url=url, description=body.description,
+                              sync_status="pending" if url else "not_configured")
             db.add(project)
             try:
                 db.commit()
@@ -67,7 +87,7 @@ def project_router(app, require_auth):
                 raise HTTPException(409, "El repositorio ya está añadido")
             db.refresh(project)
             result = serialize(project)
-            if not app.state.sync_manager.enqueue(project.id):
+            if url is not None and not app.state.sync_manager.enqueue(project.id):
                 project.sync_status = "error"
                 project.sync_error = "Cola llena; vuelve a sincronizar en unos minutos."
                 db.commit()
@@ -89,7 +109,8 @@ def project_router(app, require_auth):
     @router.post("/{project_id}/sync", status_code=202)
     def sync_project(project_id: int):
         with Session(app.state.engine) as db:
-            get_project(db, project_id)
+            if get_project(db, project_id).repo_url is None:
+                raise HTTPException(409, "Este proyecto no tiene repositorio configurado")
             if not app.state.sync_manager.enqueue(project_id):
                 db.expire_all()
                 current = get_project(db, project_id)
@@ -101,6 +122,8 @@ def project_router(app, require_auth):
     def read_history(project_id, method, *args):
         with Session(app.state.engine) as db:
             project = get_project(db, project_id)
+            if project.repo_url is None:
+                raise HTTPException(409, "Este proyecto no tiene repositorio configurado")
             if project.sync_status in {"pending", "syncing"}:
                 raise HTTPException(409, "Sincronización en curso")
             if project.last_synced_at is None:

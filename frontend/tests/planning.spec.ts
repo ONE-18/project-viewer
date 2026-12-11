@@ -341,7 +341,7 @@ for (const width of [320, 375, 768, 1440]) {
       await expect(page.getByRole('article')).toHaveCount(1);
       const descriptionToggle = page.locator('.goal-description > summary');
       await descriptionToggle.click();
-      await expect(page.locator('.goal-description .planning-description')).toBeVisible();
+      await expect(page.locator('.goal-description .note-markdown')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.getByRole('button', { name: 'Nuevo objetivo' }).click();
       await page.getByLabel('Título', { exact: true }).fill('Teclado');
