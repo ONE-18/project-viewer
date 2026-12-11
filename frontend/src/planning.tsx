@@ -31,7 +31,9 @@ function compareGoals(a: Goal, b: Goal) {
   return Number(b.id) - Number(a.id);
 }
 
-export function Planning({ projectId, tab, onAddNote, hasRepository = true, repoUrl }: { projectId: Id; tab: 'goals' | 'milestones'; onAddNote: (context: NoteContext) => void; hasRepository?: boolean; repoUrl?: string | null }) {
+export type GoalsView = 'list' | 'kanban';
+
+export function Planning({ projectId, tab, view, setView, onAddNote, hasRepository = true, repoUrl }: { projectId: Id; tab: 'goals' | 'milestones'; view: GoalsView; setView: (view: GoalsView) => void; onAddNote: (context: NoteContext) => void; hasRepository?: boolean; repoUrl?: string | null }) {
   const [goals, setGoals] = useState<Goal[]>([]);
   const [order, setOrder] = useState<GoalOrder>({ mode: 'created_desc', goal_ids: [], revision: 0 });
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -40,7 +42,6 @@ export function Planning({ projectId, tab, onAddNote, hasRepository = true, repo
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [view, setView] = useState<'list' | 'kanban'>('list');
   const [editingGoal, setEditingGoal] = useState<Goal | 'new' | null>(null);
   const [goalFields, setGoalFields] = useState<GoalFields>(emptyGoal);
   const [editingMilestone, setEditingMilestone] = useState<Milestone | 'new' | null>(null);

@@ -156,6 +156,14 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   const defaultTab: ProjectTab = project?.repo_url === null ? 'goals' : 'history';
   const tab: ProjectTab = requestedTab && ['history', 'goals', 'milestones', 'notes', 'document', 'handoffs'].includes(requestedTab)
     && !(requestedTab === 'history' && project?.repo_url === null) ? requestedTab as ProjectTab : defaultTab;
+  const view = tabParams.get('view') === 'kanban' ? 'kanban' : 'list';
+  function setView(next: 'list' | 'kanban') {
+    if (next === view) return;
+    const params = new URLSearchParams(route.search);
+    params.set('tab', 'goals');
+    params.set('view', next);
+    navigate(`${path}?${params.toString()}${window.location.hash}`);
+  }
   function setTab(next: ProjectTab) {
     const params = new URLSearchParams(route.search);
     params.set('tab', next);
@@ -163,10 +171,17 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   }
   useEffect(() => {
     const params = new URLSearchParams(route.search);
-    if (!project || !params.has('tab') || (params.get('tab') === tab && params.getAll('tab').length === 1)) return;
-    params.set('tab', tab);
-    navigate(`${path}?${params.toString()}${window.location.hash}`, true);
-  }, [path, route.search, project?.id, tab]);
+    if (!project) return;
+    // Normalize both route controls together: separate effects could overwrite each other.
+    let changed = false;
+    if (params.has('tab') && (params.get('tab') !== tab || params.getAll('tab').length !== 1)) {
+      params.set('tab', tab); changed = true;
+    }
+    if (params.has('view') && (params.get('view') !== view || params.getAll('view').length !== 1)) {
+      params.set('view', view); changed = true;
+    }
+    if (changed) navigate(`${path}?${params.toString()}${window.location.hash}`, true);
+  }, [path, route.search, project?.id, tab, view]);
   const [noteContext, setNoteContext] = useState<(NoteContext & { projectId: string | number }) | null>(null);
   useLayoutEffect(() => {
     setNoteContext(null); setBranch(previous => previous.length ? [] : previous); setBranches([]); setGraph(null);
@@ -317,7 +332,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
     <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Objetivos'], ['milestones', 'Hitos'], ['notes', 'Notas'], ['document', 'Resumen'], ['handoffs', 'Relevos']] as const).filter(([value]) => value !== 'history' || project.repo_url !== null).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => { setNoteContext(null); setTab(value); }}>{label}</button>)}</div>
     <div role="tabpanel" id="project-panel" aria-labelledby={`tab-${tab}`}>
-    {tab === 'handoffs' ? <Handoffs key={String(project.id)} project={project} /> : tab === 'document' ? <ProjectDocument key={String(project.id)} project={project} /> : tab === 'notes' ? <Notes key={String(project.id)} projectId={project.id} hasRepository={project.repo_url !== null} initialContext={noteContext && String(noteContext.projectId) === String(project.id) ? noteContext : undefined} /> : tab !== 'history' ? <Planning key={String(project.id)} projectId={project.id} repoUrl={project.repo_url} hasRepository={project.repo_url !== null} tab={tab} onAddNote={addContextNote} /> : active ? <p role="status">{project.sync_status === 'pending' ? 'Pendiente de sincronización…' : 'Sincronizando…'}</p> : project.sync_status === 'error' ? <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'}</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div> : <>
+    {tab === 'handoffs' ? <Handoffs key={String(project.id)} project={project} /> : tab === 'document' ? <ProjectDocument key={String(project.id)} project={project} /> : tab === 'notes' ? <Notes key={String(project.id)} projectId={project.id} hasRepository={project.repo_url !== null} initialContext={noteContext && String(noteContext.projectId) === String(project.id) ? noteContext : undefined} /> : tab !== 'history' ? <Planning key={String(project.id)} projectId={project.id} repoUrl={project.repo_url} hasRepository={project.repo_url !== null} tab={tab} view={view} setView={setView} onAddNote={addContextNote} /> : active ? <p role="status">{project.sync_status === 'pending' ? 'Pendiente de sincronización…' : 'Sincronizando…'}</p> : project.sync_status === 'error' ? <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'}</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div> : <>
     {error ? <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar grafo</button></div> : !graph ? <p role="status">Cargando historial…</p> : <div className="workspace-columns"><section className="graph-panel" aria-label="Historial de commits"><CommitGraph graph={graph} selected={sha} onSelect={setSha} /></section><section key={`${project.id}-${sha}`} className="detail-panel" aria-label="Detalle del commit" aria-live="polite" tabIndex={0}><h3>Detalle del commit</h3>{!sha ? <p>Selecciona un commit para ver sus cambios.</p> : detailError ? <div role="alert"><p>{detailError}</p><button onClick={() => { const old = sha; setSha(''); setTimeout(() => setSha(old), 0); }}>Reintentar detalle</button></div> : !detail ? <p role="status">Cargando detalle…</p> : <><button onClick={() => addContextNote({ link_type: 'commit', link_target: detail.sha })}>Añadir nota</button><code className="full-sha">{detail.sha}</code><p><a href={`${project.repo_url!.replace(/\/$/, '').replace(/\.git$/, '')}/commit/${encodeURIComponent(detail.sha)}`} target="_blank" rel="noopener noreferrer">Ver commit en GitHub</a></p><p>{detail.author} &lt;{detail.email}&gt;</p><time dateTime={detail.date}>{date(detail.date)}</time><pre className="commit-message">{detail.message}</pre>{!!detail.pull_requests?.length && <section aria-label="Pull requests integradas"><h4>PR integrada</h4>{detail.pull_requests.map(pr => <article key={pr.number}><a href={pr.url} target="_blank" rel="noopener noreferrer">PR #{pr.number}: {pr.title}</a><p><code>{pr.head_ref}</code> → <code>{pr.base_ref}</code></p><p>Integrada: <time dateTime={pr.merged_at}>{date(pr.merged_at)}</time></p></article>)}</section>}<h4>Padres</h4>{detail.parents.length ? <ul>{detail.parents.map(parent => <li key={parent}><code>{parent}</code></li>)}</ul> : <p>Commit raíz</p>}<h4>Archivos modificados</h4>{!detail.files.length && <p>Sin archivos modificados.</p>}<ul className="file-list">{detail.files.map(file => <li key={file.path}><span className="file-path">{file.path}</span><span>{file.status}</span><span>{file.additions === null && file.deletions === null ? 'Sin estadísticas' : <><span className="additions">{file.additions === null ? '?' : `+${file.additions}`}</span> / <span className="deletions">{file.deletions === null ? '?' : `−${file.deletions}`}</span></>}</span></li>)}</ul>{detail.files_truncated && <p className="notice">Lista de archivos truncada.</p>}</>}</section></div>}
     </>}
     </div>
