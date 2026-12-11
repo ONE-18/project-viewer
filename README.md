@@ -4,7 +4,7 @@ Panel personal self-hosted para visualizar proyectos cuyos repositorios permanec
 
 ## Estado: MVP completo (fases a–d)
 
-Implementado: un contenedor, API FastAPI, SQLite con migraciones Alembic automáticas, frontend React/TypeScript, tema claro/oscuro y acceso opcional con contraseña. Alta de repositorios GitHub, sincronización inicial/manual/periódica y grafo con ramas, merges, tags y detalle de commits. Objetivos por proyecto con lista/Kanban e hitos de versión con progreso calculado.
+Implementado: un contenedor de aplicación con API FastAPI, SQLite con migraciones Alembic automáticas, frontend React/TypeScript, tema claro/oscuro y acceso opcional con contraseña. El Compose de desarrollo añade recarga de Python y un servicio Node que recompila el frontend al guardar cambios. Alta de repositorios GitHub, sincronización inicial/manual/periódica y grafo con ramas, merges, tags y detalle de commits. Objetivos por proyecto con lista/Kanban e hitos de versión con progreso calculado.
 
 Incluye notas Markdown por proyecto con referencias opcionales a commits, ramas o hitos.
 
@@ -118,6 +118,28 @@ curl --fail http://127.0.0.1:8080/api/health
 ```
 
 Abrir http://127.0.0.1:8080. Por defecto no requiere contraseña y solo publica en localhost. El proceso del contenedor escucha en `0.0.0.0:8000` para que funcione el mapeo de puertos; el host publica únicamente `127.0.0.1:8080`.
+
+### Desarrollo con recarga automática
+
+El Compose normal conserva el despliegue de un solo contenedor. Para desarrollar con recarga de Python y compilación automática del frontend, usa únicamente el archivo de desarrollo:
+
+```sh
+docker compose -f docker-compose.dev.yml up
+```
+
+Abre http://127.0.0.1:8080. Los cambios de Python reinician Uvicorn; los cambios del frontend recompilan los archivos estáticos que sirve FastAPI, así que basta con recargar la página. El constructor instala las dependencias de Node al arrancar. Si cambian las dependencias del frontend, recréalo para ejecutar `npm ci` otra vez:
+
+```sh
+docker compose -f docker-compose.dev.yml up --force-recreate frontend-builder
+```
+
+Para detener el entorno de desarrollo y conservar los datos, usa los mismos archivos:
+
+```sh
+docker compose -f docker-compose.dev.yml down
+```
+
+Si cambian dependencias de Python o el `Dockerfile`, reconstruye la imagen en desarrollo con `docker compose -f docker-compose.dev.yml up --build`. El Compose normal se usa sin el archivo de desarrollo: `docker compose up`.
 
 ```sh
 docker compose ps

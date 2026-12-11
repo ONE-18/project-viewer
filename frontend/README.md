@@ -11,7 +11,7 @@ npm run build
 
 La salida está en `dist/`, para servirla desde FastAPI en `/`. Todas las peticiones usan `/api` en el mismo origen y las cookies de sesión; no se guardan contraseñas ni tokens en el navegador. Solo se persiste la preferencia de tema en `localStorage`.
 
-Para desarrollo, `npm run dev` redirige `/api` a `http://127.0.0.1:18080`.
+Para desarrollo aislado con Vite, `npm run dev -- --host 0.0.0.0` redirige `/api` a `http://127.0.0.1:18080`; configura el backend para publicar ese puerto. Para el flujo completo con `docker compose -f docker-compose.dev.yml up` y recarga automática de los archivos estáticos, consulta el README de la raíz.
 
 ## Pruebas
 

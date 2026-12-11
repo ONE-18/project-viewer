@@ -1,0 +1,62 @@
+services:
+  app:
+    build: .
+    ports:
+      - "${APP_PORT:-8080}:8000"
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --proxy-headers
+      - --reload
+    environment:
+      DATA_DIR: /data
+      BACKUPS_DIR: /backups
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-900}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:-}
+      AGENT_TOKEN_HASHES: ${AGENT_TOKEN_HASHES:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    volumes:
+      - project_data:/data
+      - ./app:/app/app
+      - ./migrations:/app/migrations
+      - frontend_dist:/app/frontend/dist
+      - type: bind
+        source: ${BACKUPS_PATH:-./backups}
+        target: /backups
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      frontend-builder:
+        condition: service_healthy
+
+  frontend-builder:
+    image: node:24.11.1-bookworm-slim
+    working_dir: /workspace
+    command: ["sh", "-c", "npm ci && exec npx vite build --watch"]
+    volumes:
+      - ./frontend:/workspace
+      - frontend_node_modules:/workspace/node_modules
+      - frontend_dist:/workspace/dist
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('fs').accessSync('/workspace/dist/index.html')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  project_data:
+  frontend_dist:
+  frontend_node_modules:
