@@ -6,6 +6,7 @@ import { GitHubBrowser } from './github-browser';
 import { ProjectCatalog } from './project-catalog';
 import { BranchPicker } from './branch-picker';
 import { ProjectDocument } from './project-document';
+import { ProjectEditor } from './project-editor';
 
 export type Project = { description?: string; created_at?: string; repo_created_at?: string | null; last_commit_at?: string | null; id: string | number; name: string; repo_url: string | null; default_branch: string | null; last_synced_at: string | null; sync_status: 'not_configured' | 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
 type ProjectTab = 'history' | 'goals' | 'milestones' | 'notes' | 'document' | 'handoffs';
@@ -327,6 +328,12 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     {routeError && <div role="alert"><p>{routeError}</p><button onClick={() => navigate('/')}>Volver a proyectos</button></div>}
     {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} onSync={() => void syncAll()} busy={busy} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
     <div className="project-toolbar"><button onClick={() => navigate('/')}>Volver a proyectos</button><h3>{project.name}</h3>{project.repo_url && <><BranchPicker key={String(project.id)} branches={[...primaryBranches, ...branches.filter(b => !primaryBranches.includes(b))]} selected={branch} disabled={active} onChange={setBranch} /><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></>}</div>
+    <ProjectEditor key={String(project.id)} project={project} onSaved={next => {
+      update(next);
+      if (next.name !== project.name && window.location.pathname === path) {
+        navigate(`/projects/${encodeURIComponent(next.name)}${window.location.search}${window.location.hash}`, true);
+      }
+    }} />
     {project.repo_url ? <p className="project-url"><a href={project.repo_url} target="_blank" rel="noopener noreferrer">{project.repo_url}</a></p> : <p className="notice">Sin repositorio. Puedes definir la idea, las tareas, los hitos y las notas sin Git.</p>}
     {project.description && <p className="planning-description">{project.description}</p>}
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}

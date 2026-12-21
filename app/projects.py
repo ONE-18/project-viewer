@@ -1,7 +1,7 @@
 """Repository API; only metadata persists in SQLite, history stays in Git."""
 from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,6 +22,17 @@ class ProjectBody(BaseModel):
             if not value or value in {'.', '..'} or any(ord(c) < 32 or ord(c) == 127 for c in value):
                 raise ValueError("Indica un nombre de proyecto válido")
         return value
+
+
+class ProjectPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(default="", min_length=1, max_length=200)
+    description: str = Field(default="", max_length=20000)
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value):
+        return ProjectBody.valid_name(value)
 
 
 def serialize(project):
@@ -105,6 +116,24 @@ def project_router(app, require_auth):
     def project(project_id: int):
         with Session(app.state.engine) as db:
             return serialize(get_project(db, project_id))
+
+    @router.patch("/{project_id}")
+    def update_project(project_id: int, body: ProjectPatch):
+        with Session(app.state.engine) as db:
+            # Match creation's lock: check names and write in the same transaction.
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            project = get_project(db, project_id)
+            changes = body.model_dump(exclude_unset=True)
+            if "name" in changes and changes["name"] != project.name:
+                duplicate = db.scalar(select(Project.id).where(
+                    Project.name == changes["name"], Project.id != project_id))
+                if duplicate is not None:
+                    raise HTTPException(409, "Ya existe un proyecto con ese nombre")
+            for key, value in changes.items():
+                setattr(project, key, value)
+            db.commit()
+            db.refresh(project)
+            return serialize(project)
 
     @router.post("/{project_id}/sync", status_code=202)
     def sync_project(project_id: int):
