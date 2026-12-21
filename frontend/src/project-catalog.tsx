@@ -10,7 +10,7 @@ type Preferences = {
   sort: 'name_asc' | 'name_desc' | 'created_desc' | 'synced_desc' | 'repo_created_desc' | 'commit_desc';
 };
 const storageKey = 'project-viewer-catalog';
-const defaults: Preferences = { view: 'list', query: '', account: 'all', status: 'all', sort: 'name_asc' };
+const defaults: Preferences = { view: 'list', query: '', account: 'all', status: 'all', sort: 'commit_desc' };
 const statuses = { not_configured: 'Sin repositorio', pending: 'Pendiente', syncing: 'Sincronizando', ready: 'Sincronizado', error: 'Error' };
 function restore(): Preferences {
   try {
@@ -22,7 +22,7 @@ function restore(): Preferences {
       query: typeof saved.query === 'string' ? saved.query : '',
       account: typeof saved.account === 'string' && saved.account ? saved.account.toLowerCase() : 'all',
       status: ['all', 'not_configured', 'pending', 'syncing', 'ready', 'error'].includes(String(saved.status)) ? saved.status as Preferences['status'] : 'all',
-      sort: ['name_asc', 'name_desc', 'created_desc', 'synced_desc', 'repo_created_desc', 'commit_desc'].includes(String(saved.sort)) ? saved.sort as Preferences['sort'] : 'name_asc',
+      sort: ['name_asc', 'name_desc', 'created_desc', 'synced_desc', 'repo_created_desc', 'commit_desc'].includes(String(saved.sort)) ? saved.sort as Preferences['sort'] : defaults.sort,
     };
   } catch { return { ...defaults }; }
 }

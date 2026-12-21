@@ -34,15 +34,21 @@ test('mantiene el aspecto de tarjeta sin subrayado al usar enlaces', async ({ pa
   }
 });
 
-test('abre en catálogo con lista por defecto, nombres ordenados y sin selector Proyecto', async ({ page }) => {
+test('abre en catálogo con lista y último commit por defecto y sin selector Proyecto', async ({ page }) => {
+  await page.route('**/api/projects', route => route.fulfill({ json: [
+    { ...projects[0], last_commit_at: '2026-04-01T10:00:00Z' },
+    { ...projects[1], last_commit_at: '2026-03-01T10:00:00Z' },
+    { ...projects[2], last_commit_at: null },
+  ] }));
   let graphRequests = 0;
   page.on('request', request => { if (request.url().includes('/graph?')) graphRequests++; });
   await page.goto('/');
   await expect(catalog(page)).toBeVisible();
+  await expect(page.getByLabel('Ordenar por')).toHaveValue('commit_desc');
   await expect(page.getByRole('button', { name: 'Lista', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(items(page).first()).toHaveAttribute('href', '/projects/alfa');
+  await expect(items(page).first()).toHaveAttribute('href', '/projects/beta');
   await expect(items(page)).toHaveCount(3);
-  expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(['Abrir proyecto alfa', 'Abrir proyecto beta', 'Abrir proyecto gamma']);
+  expect(await items(page).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual(['Abrir proyecto beta', 'Abrir proyecto alfa', 'Abrir proyecto gamma']);
   await expect(catalog(page).getByRole('status', { name: 'Resultados del catálogo' })).toContainText('3 de 3');
   await expect(page.getByRole('combobox', { name: 'Proyecto', exact: true })).toHaveCount(0);
   expect(graphRequests).toBe(0);
@@ -128,13 +134,13 @@ test('ordena por creación en GitHub y último commit sin confundir incorporaci�
   await expect(items(page).filter({ hasText: 'gamma' })).toContainText('Sin commits o pendiente de sincronizar');
 });
 
-for (const saved of ['{broken', JSON.stringify({ view: 'table', query: 42, account: null, status: 'invalid', sort: 'invalid' })]) {
+for (const saved of ['{broken', JSON.stringify({ view: 'table', query: 42, account: null, status: 'invalid', sort: 'invalid' }), JSON.stringify({ view: 'list' })]) {
   test(`recupera preferencias corruptas ${saved}`, async ({ page }) => {
     await page.addInitScript(value => localStorage.setItem('project-viewer-catalog', value), saved);
     await page.goto('/');
     await expect(items(page)).toHaveCount(3);
     await expect(page.getByLabel('Buscar proyectos')).toHaveValue('');
-    await expect(page.getByLabel('Ordenar por')).toHaveValue('name_asc');
+    await expect(page.getByLabel('Ordenar por')).toHaveValue('commit_desc');
     await expect(page.getByRole('button', { name: 'Lista', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 }
@@ -167,3 +173,14 @@ for (const width of [320, 1440]) {
     }
   });
 }
+
+test('respeta el orden por nombre guardado explícitamente', async ({ page }) => {
+  await page.route('**/api/projects', route => route.fulfill({ json: [
+    { ...projects[0], last_commit_at: '2026-04-01T10:00:00Z' },
+    { ...projects[1], last_commit_at: '2026-03-01T10:00:00Z' },
+  ] }));
+  await page.addInitScript(() => localStorage.setItem('project-viewer-catalog', JSON.stringify({ sort: 'name_asc' })));
+  await page.goto('/');
+  await expect(page.getByLabel('Ordenar por')).toHaveValue('name_asc');
+  await expect(items(page).first()).toHaveAttribute('href', '/projects/alfa');
+});
