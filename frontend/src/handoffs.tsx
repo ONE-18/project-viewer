@@ -6,7 +6,7 @@ import { ProjectContext } from './project-context';
 
 type GoalSnapshot = { id: number; project_id: number; title: string; description: string; status: string };
 const textFields = [
-  ['scope', 'Objetivo y alcance'], ['state', 'Estado comprobado (declarado)'],
+  ['scope', 'Propósito y alcance'], ['state', 'Estado comprobado (declarado)'],
   ['decisions', 'Decisiones y motivos'], ['blockers', 'Bloqueos'], ['pending', 'Pendientes'],
   ['next_step', 'Siguiente paso'], ['tests', 'Pruebas y resultados'],
   ['evidence', 'Evidencias y accesibilidad'], ['unverified', 'No comprobado'],
@@ -37,11 +37,11 @@ function HandoffRecord({ handoff }: { handoff: Handoff }) {
     <dl>{codeFields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{d.code[key] || (d.code.availability === 'not_applicable' ? 'No aplicable / no indicado' : 'Desconocido')}</dd></div>)}</dl>
     <p>Disponibilidad: {availability[d.code.availability]}</p>
     <p className="notice">El código local no se transfiere con este relevo. Contrasta rama, SHA y cambios locales antes de modificarlo; confirma la accesibilidad de las evidencias en el equipo receptor.</p>
-    <section aria-label="Objetivo del relevo"><h5>Objetivo vinculado al guardar</h5>{handoff.goal_snapshot ? <>
-      <p>Snapshot de origen: proyecto #{handoff.goal_snapshot.project_id} · objetivo #{handoff.goal_snapshot.id}: {handoff.goal_snapshot.title}</p>
+    <section aria-label="Tarea del relevo"><h5>Tarea vinculada al guardar</h5>{handoff.goal_snapshot ? <>
+      <p>Snapshot de origen: proyecto #{handoff.goal_snapshot.project_id} · tarea #{handoff.goal_snapshot.id}: {handoff.goal_snapshot.title}</p>
       <p>Vínculo actual: {handoff.goal_id === null ? 'No disponible (eliminado o no importado)' : `#${handoff.goal_id}`} · Estado al guardar: {handoff.goal_snapshot.status}</p>
       <Preview content={handoff.goal_snapshot.description} />
-    </> : <p>Sin objetivo vinculado.</p>}</section>
+    </> : <p>Sin tarea vinculada.</p>}</section>
     <section aria-label="Notas referenciadas"><h5>Notas relevantes seleccionadas · snapshots al guardar</h5>{!handoff.relevant_notes.length ? <p>Sin notas referenciadas.</p> : handoff.relevant_notes.map((ref, index) => <details key={index} open><summary>Nota de origen #{ref.snapshot.id}: {ref.snapshot.title}</summary><p>Proyecto de origen #{ref.snapshot.project_id} · Vínculo actual: {ref.note_id === null ? 'No disponible (eliminada o no importada)' : `#${ref.note_id}`}</p><Preview content={ref.snapshot.content} /></details>)}</section>
   </article>;
 }
@@ -98,7 +98,7 @@ export function Handoffs({ project }: { project: Project }) {
   return <section className="handoffs" aria-label="Relevos del proyecto">
     <div className="planning-actions"><h3>Relevos</h3><button disabled={busy} onClick={() => { setFields(empty()); setGoalId(''); setNoteIds([]); setSaveError(''); setEditing(true); }}>Nuevo relevo</button><button disabled={busy} onClick={() => setRetry(value => value + 1)}>Actualizar relevos</button></div>
     <ProjectContext key={project.id} project={project} />
-    <p>Contexto secuencial, no permisos: guardar no cambia objetivos, no acepta entregas ni autoriza ejecución, push, merge o despliegue. No incluyas secretos ni transcripciones completas.</p>
+    <p>Contexto secuencial, no permisos: guardar no cambia tareas, no acepta entregas ni autoriza ejecución, push, merge o despliegue. No incluyas secretos ni transcripciones completas.</p>
     {saveError && <p role="alert" className="error-message">{saveError}</p>}
     {editing && <form className="planning-form" aria-label="Formulario de relevo" onSubmit={event => void save(event)}>
       <fieldset disabled={busy}><legend>Contenido declarado por el autor</legend>
@@ -109,7 +109,7 @@ export function Handoffs({ project }: { project: Project }) {
         <label>Disponibilidad del código<select value={fields.code.availability} onChange={e => setFields({ ...fields, code: { ...fields.code, availability: e.target.value as Code['availability'] } })}>{Object.entries(availability).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         {referencesLoading && <p role="status">Cargando referencias…</p>}
         {referencesError && <p role="alert">No se pudieron cargar las referencias: {referencesError}. Cancela y abre de nuevo el formulario para reintentar.</p>}
-        <label>Objetivo vinculado<select disabled={referencesLoading || !!referencesError} value={goalId} onChange={e => setGoalId(e.target.value)}><option value="">Sin objetivo</option>{goals.map(goal => <option key={goal.id} value={goal.id}>#{goal.id}: {goal.title}</option>)}</select></label>
+        <label>Tarea vinculada<select disabled={referencesLoading || !!referencesError} value={goalId} onChange={e => setGoalId(e.target.value)}><option value="">Sin tarea</option>{goals.map(goal => <option key={goal.id} value={goal.id}>#{goal.id}: {goal.title}</option>)}</select></label>
         <fieldset disabled={referencesLoading || !!referencesError}><legend>Notas relevantes (selección explícita, máximo 100)</legend>{notes.map(note => <label className="handoff-note-choice" key={note.id}><input type="checkbox" checked={noteIds.includes(note.id)} disabled={!noteIds.includes(note.id) && noteIds.length >= 100} onChange={e => setNoteIds(previous => e.target.checked ? [...previous, note.id] : previous.filter(id => id !== note.id))} />Nota #{note.id}: {note.title}</label>)}{!notes.length && !referencesLoading && <p>Sin notas disponibles.</p>}</fieldset>
         <div className="planning-actions"><button type="submit" disabled={referencesLoading || !!referencesError}>Guardar relevo</button><button type="button" onClick={() => setEditing(false)}>Cancelar</button></div>
       </fieldset>

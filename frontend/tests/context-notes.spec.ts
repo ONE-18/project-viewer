@@ -6,7 +6,7 @@ for (const origin of ['commit', 'goal', 'milestone'] as const) {
     const sha = 'a'.repeat(40);
     const project = { id: 1, name: 'repo', repo_url: 'https://github.com/a/b', sync_status: 'ready', sync_error: null };
     const commit = { sha, parents: [], author: 'Autor', email: 'a@example.test', date: '2026-01-01T00:00:00Z', message: 'Commit de prueba', refs: [] };
-    const goals = [{ id: 7, title: 'Objetivo de prueba', description: '', status: 'pending', target_date: null, milestone_id: null }];
+    const goals = [{ id: 7, title: 'Tarea de prueba', description: '', status: 'pending', target_date: null, milestone_id: null }];
     const milestones = [{ id: 8, version: 'v1', description: '', target_date: null, tag_name: null, progress: 0, total_goals: 0, completed_goals: 0 }];
     await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
     await page.route('**/api/projects', r => r.fulfill({ json: [project, { ...project, id: 2, name: 'segundo' }] }));
@@ -29,11 +29,11 @@ for (const origin of ['commit', 'goal', 'milestone'] as const) {
     await page.goto('/');
   await openFirstProject(page);
     if (origin === 'commit') await page.getByRole('button', { name: /aaaaaaa/ }).click();
-    else await page.getByRole('tab', { name: origin === 'goal' ? 'Objetivos' : 'Hitos', exact: true }).click();
+    else await page.getByRole('tab', { name: origin === 'goal' ? 'Tareas' : 'Hitos', exact: true }).click();
     await page.getByRole('button', { name: 'Añadir nota', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Notas', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByLabel('Tipo de enlace')).toHaveValue(origin);
-    const target = page.getByLabel(origin === 'commit' ? 'SHA completo' : origin === 'goal' ? 'Objetivo' : 'Hito', { exact: true });
+    const target = page.getByLabel(origin === 'commit' ? 'SHA completo' : origin === 'goal' ? 'Tarea' : 'Hito', { exact: true });
     await expect(target).toHaveValue(origin === 'commit' ? sha : origin === 'goal' ? '7' : '8');
     expect(writes).toBe(0);
     await page.getByLabel('Título', { exact: true }).fill('Nota contextual');

@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const evidencePath = (name: string) => process.env.HANDOFF_EVIDENCE_DIR ? `${process.env.HANDOFF_EVIDENCE_DIR}/${name}` : test.info().outputPath(name);
 
 // Own disposable API, never normal dev or a production origin.
-test('guarda relevo, recupera campos e historial sin modificar objetivo ni notas', async ({ page, playwright }) => {
+test('guarda relevo, recupera campos e historial sin modificar tarea ni notas', async ({ page, playwright }) => {
   const request = await playwright.request.newContext({ baseURL: process.env.HANDOFF_API_URL || process.env.PLAYWRIGHT_BASE_URL });
   if (process.env.HANDOFF_API_URL !== process.env.PLAYWRIGHT_BASE_URL) await page.route('**/api/**', async route => {
     const response = await request.fetch(new URL(route.request().url()).pathname, { method: route.request().method(), data: route.request().postDataBuffer() || undefined, headers: { 'Content-Type': 'application/json' } });
@@ -24,9 +24,9 @@ test('guarda relevo, recupera campos e historial sin modificar objetivo ni notas
   await page.getByRole('button', { name: 'Nuevo relevo', exact: true }).click();
   const form = page.getByRole('form', { name: 'Formulario de relevo' });
   await form.getByLabel('Autor declarado').fill('Agente de prueba');
-  await form.getByLabel('Objetivo vinculado').selectOption(String(goal.id));
+  await form.getByLabel('Tarea vinculada').selectOption(String(goal.id));
   await form.getByLabel(`Nota #${note.id}: Decisión explícita`).check();
-  await form.getByLabel('Objetivo y alcance').fill('## Reanudar\n**Mantener** criterios');
+  await form.getByLabel('Propósito y alcance').fill('## Reanudar\n**Mantener** criterios');
   await form.getByLabel('Estado comprobado (declarado)').fill('Prueba local, no comprobada por aplicación');
   await form.getByLabel('Decisiones y motivos').fill('SQLite para simplicidad');
   await form.getByLabel('Bloqueos').fill('Ninguno conocido');
@@ -58,7 +58,7 @@ test('guarda relevo, recupera campos e historial sin modificar objetivo ni notas
   await page.screenshot({ path: evidencePath('handoff-desktop.png'), fullPage: true });
   await page.getByRole('button', { name: 'Nuevo relevo', exact: true }).click();
   await form.getByLabel('Autor declarado').fill('Otro agente');
-  await form.getByLabel('Objetivo y alcance').fill('Segundo relevo');
+  await form.getByLabel('Propósito y alcance').fill('Segundo relevo');
   await form.getByLabel('Siguiente paso').fill('Revisar siguiente entrega');
   await form.getByRole('button', { name: 'Guardar relevo', exact: true }).click();
   await expect(latest.getByText('Segundo relevo', { exact: true })).toBeVisible();
@@ -94,17 +94,17 @@ test('errores explícitos, cancelación, Markdown inerte y formulario móvil con
   await page.getByRole('button', { name: 'Nuevo relevo', exact: true }).click();
   const form = page.getByRole('form', { name: 'Formulario de relevo' });
   await form.getByLabel('Autor declarado').fill('Autor no autenticado');
-  await form.getByLabel('Objetivo y alcance').fill('Texto **íntegro** ñ');
+  await form.getByLabel('Propósito y alcance').fill('Texto **íntegro** ñ');
   await form.getByLabel('Siguiente paso').fill('Pedir revisión');
   await form.getByLabel('Disponibilidad del código').selectOption('not_applicable');
   await form.getByRole('button', { name: 'Guardar relevo', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('No se pudo guardar');
-  await expect(form.getByLabel('Objetivo y alcance')).toHaveValue('Texto **íntegro** ñ');
+  await expect(form.getByLabel('Propósito y alcance')).toHaveValue('Texto **íntegro** ñ');
   expect(writes).toBe(1);
   await page.setViewportSize({ width: 320, height: 900 });
   await page.getByRole('button', { name: 'Tema oscuro' }).click();
   const authorBox = await form.getByLabel('Autor declarado').boundingBox();
-  const scopeLabelBox = await form.getByLabel('Objetivo y alcance').locator('..').boundingBox();
+  const scopeLabelBox = await form.getByLabel('Propósito y alcance').locator('..').boundingBox();
   expect(scopeLabelBox!.y - (authorBox!.y + authorBox!.height)).toBeGreaterThanOrEqual(12);
   await page.screenshot({ path: evidencePath('handoff-form-dark-320.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

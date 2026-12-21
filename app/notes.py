@@ -53,13 +53,15 @@ def notes_router(app, require_auth):
             raise HTTPException(422, "Indica tipo y referencia del enlace")
         if kind in {"milestone", "goal"}:
             model = Milestone if kind == "milestone" else Goal
-            label = "Hito" if kind == "milestone" else "Objetivo"
+            label = "Hito" if kind == "milestone" else "Tarea"
             if not re.fullmatch(r"[1-9][0-9]{0,18}", target):
                 raise HTTPException(422, f"Identificador de {label.lower()} no válido")
             if db.scalar(select(model.id).where(
                 model.id == int(target), model.project_id == project_id
             )) is None:
-                raise HTTPException(404, f"{label} no encontrado")
+                raise HTTPException(
+                    404, "Hito no encontrado" if kind == "milestone" else "Tarea no encontrada"
+                )
             return
         if kind == "commit" and not re.fullmatch(r"[0-9a-f]{40}", target):
             raise HTTPException(422, "Usa el SHA completo de 40 caracteres")

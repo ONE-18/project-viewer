@@ -13,29 +13,29 @@ async function setup(page: Page) {
   await page.route('**/api/projects/*/tags', r => r.fulfill({ json: [{ name: 'v1.0', sha: 'aaaaaaa' }] }));
 }
 
-test('el ID persistente identifica objetivos con el mismo título en lista y Kanban', async ({ page }) => {
+test('el ID persistente identifica tareas con el mismo título en lista y Kanban', async ({ page }) => {
   await setup(page);
   await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [
     { ...goal, id: 37 }, { ...goal, id: 142, status: 'done' },
   ] }));
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   for (const view of ['Lista', 'Kanban']) {
     await page.getByRole('button', { name: view, exact: true }).click();
     for (const id of [37, 142]) {
-      const card = page.getByRole('article').filter({ has: page.getByText(`Objetivo #${id}`, { exact: true }) });
+      const card = page.getByRole('article').filter({ has: page.getByText(`Tarea #${id}`, { exact: true }) });
       await expect(card).toHaveCount(1);
       await expect(card.getByRole('heading', { name: goal.title, exact: true })).toBeVisible();
     }
   }
   await page.reload();
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
-  await expect(page.getByText('Objetivo #37', { exact: true })).toBeVisible();
-  await expect(page.getByText('Objetivo #142', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
+  await expect(page.getByText('Tarea #37', { exact: true })).toBeVisible();
+  await expect(page.getByText('Tarea #142', { exact: true })).toBeVisible();
 });
 
-test('ordena objetivos por estado y creación descendente en Lista y Kanban', async ({ page }) => {
+test('ordena tareas por estado y creación descendente en Lista y Kanban', async ({ page }) => {
   await setup(page);
   const goals = [
     { ...goal, id: 6, status: 'pending', created_at: '2026-03-01T00:00:00Z' },
@@ -50,15 +50,15 @@ test('ordena objetivos por estado y creación descendente en Lista y Kanban', as
   await page.route('**/api/projects/1/goals', r => r.fulfill({ json: goals }));
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
-  const expected = [7, 10, 9, 6, 8, 200, 100, 1].map(id => `Objetivo #${id}`);
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
+  const expected = [7, 10, 9, 6, 8, 200, 100, 1].map(id => `Tarea #${id}`);
   await expect(page.locator('.goal-list > article > .notice')).toHaveText(expected);
   await page.getByRole('button', { name: 'Kanban', exact: true }).click();
   await expect(page.getByRole('region', { name: 'En curso', exact: true }).locator('article > .notice')).toHaveText(expected.slice(0, 3));
   await expect(page.getByRole('region', { name: 'Pendientes', exact: true }).locator('article > .notice')).toHaveText(expected.slice(3, 7));
   await expect(page.getByRole('region', { name: 'Completados', exact: true }).locator('article > .notice')).toHaveText(expected.slice(7));
   await page.reload();
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   await expect(page.locator('.goal-list > article > .notice')).toHaveText(expected);
 });
 
@@ -88,45 +88,45 @@ test('reordena tras completar, crear y reabrir sin enviar fechas de creación', 
   });
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   const notices = page.locator('.goal-list > article > .notice');
-  const card = (id: number) => page.getByRole('article').filter({ has: page.getByText(`Objetivo #${id}`, { exact: true }) });
+  const card = (id: number) => page.getByRole('article').filter({ has: page.getByText(`Tarea #${id}`, { exact: true }) });
   await card(10).getByRole('combobox').selectOption('done');
-  await expect(notices).toHaveText([11, 12, 10].map(id => `Objetivo #${id}`));
-  await page.getByRole('button', { name: 'Nuevo objetivo', exact: true }).click();
-  await page.getByLabel('Título', { exact: true }).fill('Objetivo recién creado');
-  await page.getByRole('button', { name: 'Guardar objetivo', exact: true }).click();
-  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
+  await expect(notices).toHaveText([11, 12, 10].map(id => `Tarea #${id}`));
+  await page.getByRole('button', { name: 'Nueva tarea', exact: true }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Tarea recién creado');
+  await page.getByRole('button', { name: 'Guardar tarea', exact: true }).click();
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Tarea #${id}`));
   await card(11).getByRole('combobox').selectOption('in_progress');
-  await expect(notices).toHaveText([11, 20, 12, 10].map(id => `Objetivo #${id}`));
+  await expect(notices).toHaveText([11, 20, 12, 10].map(id => `Tarea #${id}`));
   await card(20).getByRole('combobox').selectOption('in_progress');
-  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
-  await card(20).getByRole('button', { name: 'Editar objetivo', exact: true }).click();
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Tarea #${id}`));
+  await card(20).getByRole('button', { name: 'Editar tarea', exact: true }).click();
   await page.getByLabel('Título', { exact: true }).fill('Título actualizado');
-  await page.getByRole('button', { name: 'Guardar objetivo', exact: true }).click();
-  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
+  await page.getByRole('button', { name: 'Guardar tarea', exact: true }).click();
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Tarea #${id}`));
   await page.reload();
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
-  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Objetivo #${id}`));
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
+  await expect(notices).toHaveText([20, 11, 12, 10].map(id => `Tarea #${id}`));
 });
 
-test('cada descripción se puede desplegar y colapsar sin modificar el objetivo', async ({ page }) => {
+test('cada descripción se puede desplegar y colapsar sin modificar la tarea', async ({ page }) => {
   await setup(page);
-  const second = { ...goal, id: 11, title: 'Segundo objetivo', description: 'Otro detalle', status: 'done' };
+  const second = { ...goal, id: 11, title: 'Segundo tarea', description: 'Otro detalle', status: 'done' };
   await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [goal, second] }));
   const writes: string[] = [];
   page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method()); });
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   for (const view of ['Lista', 'Kanban']) {
     await page.getByRole('button', { name: view, exact: true }).click();
-    const first = page.getByRole('article').filter({ has: page.getByText('Objetivo #10', { exact: true }) });
-    const other = page.getByRole('article').filter({ has: page.getByText('Objetivo #11', { exact: true }) });
+    const first = page.getByRole('article').filter({ has: page.getByText('Tarea #10', { exact: true }) });
+    const other = page.getByRole('article').filter({ has: page.getByText('Tarea #11', { exact: true }) });
     const description = first.getByText(goal.description, { exact: true });
     await expect(description).toBeHidden();
     await expect(first.getByRole('heading', { name: goal.title, exact: true })).toBeVisible();
-    await expect(first.getByRole('button', { name: 'Editar objetivo', exact: true })).toBeVisible();
+    await expect(first.getByRole('button', { name: 'Editar tarea', exact: true })).toBeVisible();
     const toggle = first.locator('summary');
     await expect(toggle).toHaveText('Descripción');
     await toggle.focus();
@@ -146,15 +146,15 @@ test('cada descripción se puede desplegar y colapsar sin modificar el objetivo'
   expect(writes).toEqual([]);
 });
 
-test('editar un objetivo plegado conserva la descripción completa sin recortes', async ({ page }) => {
+test('editar una tarea plegado conserva la descripción completa sin recortes', async ({ page }) => {
   await setup(page);
   const content = '# Primera línea\n\n<script>texto literal</script>\n\n' + 'Detalle '.repeat(400);
   await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [{ ...goal, description: content }] }));
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   await expect(page.locator('.goal-description')).not.toHaveAttribute('open');
-  await page.getByRole('button', { name: 'Editar objetivo', exact: true }).click();
+  await page.getByRole('button', { name: 'Editar tarea', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Descripción', exact: true })).toHaveValue(content);
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   await page.locator('summary').click();
@@ -170,7 +170,7 @@ test('no ofrece un desplegable para descripciones vacías ni de solo espacios', 
   ] }));
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   for (const view of ['Lista', 'Kanban']) {
     await page.getByRole('button', { name: view, exact: true }).click();
     await expect(page.getByRole('article')).toHaveCount(2);
@@ -178,12 +178,12 @@ test('no ofrece un desplegable para descripciones vacías ni de solo espacios', 
   }
 });
 
-test('CRUD de objetivos con campos explícitos, edición parcial, Kanban y DELETE 204', async ({ page }) => {
+test('CRUD de tareas con campos explícitos, edición parcial, Kanban y DELETE 204', async ({ page }) => {
   await setup(page);
   let goals = [{ ...goal }];
   await page.route('**/api/projects/1/goals', async r => {
     if (r.request().method() === 'POST') {
-      expect(r.request().postDataJSON()).toEqual({ title: 'Nuevo objetivo', description: 'Detalle', status: 'in_progress', target_date: '2027-02-01', milestone_id: 20 });
+      expect(r.request().postDataJSON()).toEqual({ title: 'Nueva tarea', description: 'Detalle', status: 'in_progress', target_date: '2027-02-01', milestone_id: 20, completion_commit_sha: null });
       goals.push({ ...r.request().postDataJSON(), id: 11, project_id: 1 });
       return r.fulfill({ status: 201, json: goals[1] });
     }
@@ -198,28 +198,28 @@ test('CRUD de objetivos con campos explícitos, edición parcial, Kanban y DELET
   });
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos' }).click();
-  await page.getByRole('button', { name: 'Nuevo objetivo', exact: true }).click();
-  await page.getByLabel('Título', { exact: true }).fill('Nuevo objetivo');
+  await page.getByRole('tab', { name: 'Tareas' }).click();
+  await page.getByRole('button', { name: 'Nueva tarea', exact: true }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Nueva tarea');
   await page.getByLabel('Descripción', { exact: true }).fill('Detalle');
   await page.getByLabel('Estado', { exact: true }).selectOption('in_progress');
   await page.getByLabel('Fecha objetivo', { exact: true }).fill('2027-02-01');
   await page.getByLabel('Hito', { exact: true }).selectOption('20');
-  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
-  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Nuevo objetivo', exact: true }) });
+  await page.getByRole('button', { name: 'Guardar tarea' }).click();
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Nueva tarea', exact: true }) });
   await expect(card).toContainText('Detalle');
-  await card.getByRole('button', { name: 'Editar objetivo' }).click();
-  await page.getByLabel('Título', { exact: true }).fill('Objetivo editado');
-  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
+  await card.getByRole('button', { name: 'Editar tarea' }).click();
+  await page.getByLabel('Título', { exact: true }).fill('Tarea editado');
+  await page.getByRole('button', { name: 'Guardar tarea' }).click();
   await page.getByRole('button', { name: 'Kanban', exact: true }).click();
-  await page.getByLabel('Estado de Objetivo editado').selectOption('done');
-  await expect(page.getByRole('region', { name: 'Completados', exact: true })).toContainText('Objetivo editado');
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Tarea editado', exact: true }) }).getByLabel('Estado de la tarea', { exact: true }).selectOption('done');
+  await expect(page.getByRole('region', { name: 'Completados', exact: true })).toContainText('Tarea editado');
   page.once('dialog', d => d.dismiss());
-  await page.getByRole('article').filter({ hasText: 'Objetivo editado' }).getByRole('button', { name: 'Eliminar objetivo' }).click();
-  await expect(page.getByRole('heading', { name: 'Objetivo editado', exact: true })).toBeVisible();
+  await page.getByRole('article').filter({ hasText: 'Tarea editado' }).getByRole('button', { name: 'Eliminar tarea' }).click();
+  await expect(page.getByRole('heading', { name: 'Tarea editado', exact: true })).toBeVisible();
   page.once('dialog', d => d.accept());
-  await page.getByRole('article').filter({ hasText: 'Objetivo editado' }).getByRole('button', { name: 'Eliminar objetivo' }).click();
-  await expect(page.getByRole('heading', { name: 'Objetivo editado', exact: true })).toHaveCount(0);
+  await page.getByRole('article').filter({ hasText: 'Tarea editado' }).getByRole('button', { name: 'Eliminar tarea' }).click();
+  await expect(page.getByRole('heading', { name: 'Tarea editado', exact: true })).toHaveCount(0);
 });
 
 test('CRUD de hitos, tag existente, progreso y desasociación al borrar', async ({ page }) => {
@@ -256,7 +256,7 @@ test('CRUD de hitos, tag existente, progreso y desasociación al borrar', async 
   await page.getByRole('button', { name: 'Guardar hito' }).click();
   let card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'v2', exact: true }) });
   await expect(card.getByRole('progressbar')).toHaveAttribute('value', '50');
-  await expect(card).toContainText('1 de 2 objetivos completados');
+  await expect(card).toContainText('1 de 2 tareas completadas');
   await card.getByRole('button', { name: 'Editar hito' }).click();
   await page.getByLabel('Versión', { exact: true }).fill('v2.1');
   await page.getByRole('button', { name: 'Guardar hito' }).click();
@@ -267,7 +267,7 @@ test('CRUD de hitos, tag existente, progreso y desasociación al borrar', async 
   page.once('dialog', d => d.accept());
   await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'v1', exact: true }) }).getByRole('button', { name: 'Eliminar hito' }).click();
   await expect(page.getByRole('heading', { name: 'v1', exact: true })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Objetivos' }).click();
+  await page.getByRole('tab', { name: 'Tareas' }).click();
   await expect(page.getByRole('article').filter({ hasText: 'Preparar entrega' })).toContainText('Sin hito');
 });
 
@@ -280,15 +280,15 @@ test('errores detail array conservan el formulario y permiten reintentar sin inv
   });
   await page.goto('/');
   await openFirstProject(page);
-  await page.getByRole('tab', { name: 'Objetivos' }).click();
-  await page.getByRole('button', { name: 'Nuevo objetivo' }).click();
+  await page.getByRole('tab', { name: 'Tareas' }).click();
+  await page.getByRole('button', { name: 'Nueva tarea' }).click();
   await page.getByLabel('Título', { exact: true }).fill('Conservar texto');
   await expect(page.getByLabel('Título', { exact: true })).toHaveAttribute('maxlength', '200');
   await expect(page.getByLabel('Descripción', { exact: true })).toHaveAttribute('maxlength', '20000');
-  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
+  await page.getByRole('button', { name: 'Guardar tarea' }).click();
   await expect(page.getByRole('alert')).toContainText('Título rechazado por validación');
   await expect(page.getByLabel('Título', { exact: true })).toHaveValue('Conservar texto');
-  await page.getByRole('button', { name: 'Guardar objetivo' }).click();
+  await page.getByRole('button', { name: 'Guardar tarea' }).click();
   await expect(page.getByRole('alert')).toContainText('Servidor ocupado');
   await expect(page.getByRole('heading', { name: 'Conservar texto' })).toHaveCount(0);
 });
@@ -330,20 +330,20 @@ test('carga y error de planificación se recuperan; tags 409 no bloquean metadat
 for (const width of [320, 375, 768, 1440]) {
   test(`planificación responsive a ${width}px, ambos temas y controles de teclado`, async ({ page }) => {
     await setup(page);
-    await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [{ ...goal, title: 'Objetivo'.repeat(25), description: 'Contenido'.repeat(300) }] }));
+    await page.route('**/api/projects/1/goals', r => r.fulfill({ json: [{ ...goal, title: 'Tarea'.repeat(25), description: 'Contenido'.repeat(300) }] }));
     await page.setViewportSize({ width, height: 850 });
     await page.goto('/');
   await openFirstProject(page);
     for (const theme of ['oscuro', 'claro']) {
       await page.getByRole('button', { name: `Activar tema ${theme}` }).click();
-      await page.getByRole('tab', { name: 'Objetivos' }).click();
+      await page.getByRole('tab', { name: 'Tareas' }).click();
       await page.getByRole('button', { name: 'Kanban', exact: true }).click();
       await expect(page.getByRole('article')).toHaveCount(1);
       const descriptionToggle = page.locator('.goal-description > summary');
       await descriptionToggle.click();
       await expect(page.locator('.goal-description .note-markdown')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.getByRole('button', { name: 'Nuevo objetivo' }).click();
+      await page.getByRole('button', { name: 'Nueva tarea' }).click();
       await page.getByLabel('Título', { exact: true }).fill('Teclado');
       await page.getByLabel('Estado', { exact: true }).focus();
       await page.keyboard.press('ArrowDown');
@@ -362,10 +362,10 @@ test('planificación independiente de Git, carga y aislamiento entre proyectos n
   await page.goto('/');
   await openFirstProject(page);
   await expect(page.getByRole('tab', { name: 'Historial' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('tab', { name: 'Objetivos' }).click();
+  await page.getByRole('tab', { name: 'Tareas' }).click();
   await expect(page.getByRole('heading', { name: 'Preparar entrega' })).toBeVisible();
   await switchProject(page, 'otro/repo');
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
-  await expect(page.getByText('Todavía no hay objetivos.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
+  await expect(page.getByText('Todavía no hay tareas.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Preparar entrega' })).toHaveCount(0);
 });

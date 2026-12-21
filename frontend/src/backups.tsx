@@ -7,7 +7,7 @@ type BackupFile = { name: string; size: number; created_at: string };
 type Preview = { confirmation_id: string; name: string; counts: Counts; to_add: Counts; skipped_projects: number };
 type Result = { created: Counts; skipped_projects: number };
 function CountsView({ counts }: { counts: Counts }) {
-  return <p>Proyectos: {counts.projects} · Hitos: {counts.milestones} · Objetivos: {counts.goals} · Notas: {counts.notes} · Relevos: {counts.handoffs ?? 0}</p>;
+  return <p>Proyectos: {counts.projects} · Hitos: {counts.milestones} · Tareas: {counts.goals} · Notas: {counts.notes} · Relevos: {counts.handoffs ?? 0}</p>;
 }
 export function Backups({ onImported }: { onImported: () => Promise<void> }) {
   const [files, setFiles] = useState<BackupFile[]>([]);
@@ -48,8 +48,8 @@ export function Backups({ onImported }: { onImported: () => Promise<void> }) {
   }
   return <section id="backup-tools" className="state-panel backup-panel" aria-label="Copias de seguridad" aria-busy={busy || loading}>
     <h2>Copias de seguridad</h2>
-    <p>Exporta todos los proyectos, hitos, objetivos, notas e historial de relevos. Los archivos permanecen en /backups del servidor; no se suben ni se descargan desde el navegador. No incluyen credenciales, sesiones ni repositorios clonados.</p>
-    <p>La importación añade proyectos nuevos. Si un repositorio ya existe, se omite con todos sus hitos, objetivos, notas y relevos, sin fusionarlos ni sobrescribirlos. Los nuevos repositorios se sincronizarán desde GitHub.</p>
+    <p>Exporta todos los proyectos, hitos, tareas, notas e historial de relevos. Los archivos permanecen en /backups del servidor; no se suben ni se descargan desde el navegador. No incluyen credenciales, sesiones ni repositorios clonados.</p>
+    <p>La importación añade proyectos nuevos. Si un repositorio ya existe, se omite con todos sus hitos, tareas, notas y relevos, sin fusionarlos ni sobrescribirlos. Los nuevos repositorios se sincronizarán desde GitHub.</p>
     {error && <p className="error-message" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {result && <div role="status"><p>Importación completada. Datos añadidos:</p><CountsView counts={result.created} /><p>Proyectos existentes omitidos: {result.skipped_projects}</p></div>}

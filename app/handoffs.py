@@ -108,7 +108,7 @@ def handoffs_router(app, require_auth):
             project_exists(db, project_id)
             goal = db.get(Goal, body.goal_id) if body.goal_id is not None else None
             if body.goal_id is not None and (goal is None or goal.project_id != project_id):
-                raise HTTPException(404, "Objetivo no encontrado")
+                raise HTTPException(404, "Tarea no encontrada")
             notes = [db.get(Note, id) for id in body.relevant_note_ids]
             if any(note is None or note.project_id != project_id for note in notes):
                 raise HTTPException(404, "Nota no encontrada")

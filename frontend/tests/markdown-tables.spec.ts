@@ -3,7 +3,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 const tableMarkdown = '| Nombre | Cantidad | Estado |\n| :--- | ---: | :---: |\n| **Elemento** | `12` | [Listo](https://example.com) |\n| a' + String.fromCharCode(92) + '|b | 3 | Pendiente |';
 async function setup(page: Page, content = tableMarkdown) {
   const project = { id: 1, name: 'tables-test', repo_url: 'https://github.com/test/offline', sync_status: 'error', sync_error: 'Fixture sin Git', default_branch: null, last_synced_at: null };
-  const goal = { id: 35, project_id: 1, title: 'Objetivo con tabla', description: content, status: 'pending', target_date: null, milestone_id: null, created_at: null };
+  const goal = { id: 35, project_id: 1, title: 'Tarea con tabla', description: content, status: 'pending', target_date: null, milestone_id: null, created_at: null };
   const note = { id: 1, project_id: 1, title: 'Nota con tabla', content, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', link_type: null, link_target: null };
   const writes: string[] = [];
   page.on('request', r => { if (!['GET', 'HEAD'].includes(r.method())) writes.push(r.method()); });
@@ -31,7 +31,7 @@ async function expectTable(table: Locator) {
   await expect(table.getByRole('columnheader').nth(2)).toHaveCSS('text-align', 'center');
 }
 
-test('tablas GFM válidas en notas, preview, objetivos y resumen sin reescribir Markdown', async ({ page }) => {
+test('tablas GFM válidas en notas, preview, tareas y resumen sin reescribir Markdown', async ({ page }) => {
   const content = tableMarkdown + '\n\n```markdown\n' + tableMarkdown + '\n```';
   const writes = await setup(page, content);
   await expectTable(page.getByRole('table'));
@@ -41,10 +41,10 @@ test('tablas GFM válidas en notas, preview, objetivos y resumen sin reescribir 
   await expect(page.getByRole('textbox', { name: 'Contenido Markdown', exact: true })).toHaveValue(content);
   await expectTable(page.getByRole('region', { name: 'Vista previa', exact: true }).getByRole('table'));
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   for (const view of ['Lista', 'Kanban']) {
     await page.getByRole('button', { name: view, exact: true }).click();
-    const card = page.getByRole('article').filter({ has: page.getByText('Objetivo #35', { exact: true }) });
+    const card = page.getByRole('article').filter({ has: page.getByText('Tarea #35', { exact: true }) });
     await card.locator('summary').click();
     await expectTable(card.getByRole('table'));
   }

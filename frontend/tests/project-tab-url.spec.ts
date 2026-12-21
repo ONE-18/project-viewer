@@ -6,7 +6,7 @@ const path = `/projects/${encodeURIComponent(project.name)}`;
 async function setup(page: Page) {
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project, idea] }));
-  await page.route('**/api/projects/*/goals', r => r.fulfill({ json: [{ id: 35, project_id: 1, title: 'Objetivo de prueba', description: '', status: 'pending', target_date: null, milestone_id: null }] }));
+  await page.route('**/api/projects/*/goals', r => r.fulfill({ json: [{ id: 35, project_id: 1, title: 'Tarea de prueba', description: '', status: 'pending', target_date: null, milestone_id: null }] }));
   await page.route('**/api/projects/*/milestones', r => r.fulfill({ json: [] }));
   await page.route('**/api/projects/*/notes', r => r.fulfill({ json: [] }));
   await page.route('**/api/projects/*/goal-order', r => r.fulfill({ json: { mode: 'created_desc', revision: 0, goal_ids: [35] } }));
@@ -17,17 +17,17 @@ test('la URL restaura pestaña, recarga e historial conservando proyecto, parám
   await setup(page);
   await page.goto(path + '?tab=notes&keep=1#anchor');
   await selected(page, 'Notas');
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   expect(new URL(page.url()).searchParams.get('tab')).toBe('goals');
   expect(new URL(page.url()).searchParams.get('keep')).toBe('1');
   expect(new URL(page.url()).hash).toBe('#anchor');
   await page.reload();
-  await selected(page, 'Objetivos');
+  await selected(page, 'Tareas');
   await page.goBack();
   await selected(page, 'Notas');
   await page.goForward();
-  await selected(page, 'Objetivos');
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await selected(page, 'Tareas');
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   await page.goBack();
   await selected(page, 'Notas'); // Re-selecting a tab must not add another history entry.
   await page.getByRole('button', { name: 'Volver a proyectos', exact: true }).click();
@@ -45,26 +45,26 @@ test('pestañas por defecto e inválidas respetan proyectos sin repositorio y no
   await expect.poll(() => new URL(page.url()).searchParams.get('tab')).toBe('history');
   expect(new URL(page.url()).searchParams.get('keep')).toBe('1');
   await page.goto('/projects/Idea');
-  await selected(page, 'Objetivos');
+  await selected(page, 'Tareas');
   await page.goto('/projects/Idea?tab=history&keep=2');
-  await selected(page, 'Objetivos');
+  await selected(page, 'Tareas');
   await expect.poll(() => new URL(page.url()).searchParams.get('tab')).toBe('goals');
   await page.goto('/projects/Idea?tab=notes&tab=goals');
   await selected(page, 'Notas');
   await expect.poll(() => new URL(page.url()).searchParams.getAll('tab')).toEqual(['notes']);
 });
 
-test('Añadir nota cambia la URL sin perder su objetivo y Atrás/Adelante no reabre borradores', async ({ page }) => {
+test('Añadir nota cambia la URL sin perder su tarea y Atrás/Adelante no reabre borradores', async ({ page }) => {
   await setup(page);
   await page.goto(path + '?tab=goals');
-  await selected(page, 'Objetivos');
+  await selected(page, 'Tareas');
   await page.getByRole('button', { name: 'Añadir nota', exact: true }).click();
   await selected(page, 'Notas');
   expect(new URL(page.url()).searchParams.get('tab')).toBe('notes');
   await expect(page.getByRole('form', { name: 'Formulario de nota', exact: true })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Objetivo', exact: true })).toHaveValue('35');
+  await expect(page.getByRole('combobox', { name: 'Tarea', exact: true })).toHaveValue('35');
   await page.goBack();
-  await selected(page, 'Objetivos');
+  await selected(page, 'Tareas');
   await page.goForward();
   await selected(page, 'Notas');
   await expect(page.getByRole('form', { name: 'Formulario de nota', exact: true })).toHaveCount(0);

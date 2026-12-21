@@ -127,7 +127,7 @@ def planning_router(app, require_auth):
         get_project(db, project_id)
         goal = db.scalar(select(Goal).where(Goal.id == goal_id, Goal.project_id == project_id))
         if goal is None:
-            raise HTTPException(404, "Objetivo no encontrado")
+            raise HTTPException(404, "Tarea no encontrada")
         return goal
 
     def commit(db):
@@ -184,7 +184,7 @@ def planning_router(app, require_auth):
                     raise HTTPException(422, "La disposición solo se admite en modo Manual")
                 if (len(body.goal_ids) != len(state["goal_ids"])
                         or set(body.goal_ids) != set(state["goal_ids"])):
-                    raise HTTPException(409, "Incluye todos los objetivos del proyecto, sin duplicados. Recarga antes de reintentar.")
+                    raise HTTPException(409, "Incluye todas las tareas del proyecto, sin duplicados. Recarga antes de reintentar.")
             order = db.get(GoalOrder, project_id)
             if order is None:
                 order = GoalOrder(project_id=project_id)
@@ -209,7 +209,7 @@ def planning_router(app, require_auth):
             if body.milestone_id is not None:
                 get_milestone(db, project_id, body.milestone_id)
             if body.completion_commit_sha is not None and body.status != "done":
-                raise HTTPException(422, "El commit final solo se puede asignar a objetivos completados")
+                raise HTTPException(422, "El commit final solo se puede asignar a tareas completadas")
             goal = Goal(project_id=project_id, created_at=datetime.now(timezone.utc),
                         **body.model_dump())
             db.add(goal)
@@ -224,7 +224,7 @@ def planning_router(app, require_auth):
                 get_milestone(db, project_id, body.milestone_id)
             changes = body.model_dump(exclude_unset=True)
             if changes.get("completion_commit_sha") is not None and changes.get("status", goal.status) != "done":
-                raise HTTPException(422, "El commit final solo se puede asignar a objetivos completados")
+                raise HTTPException(422, "El commit final solo se puede asignar a tareas completadas")
             for key, value in changes.items():
                 setattr(goal, key, value)
             db.commit()

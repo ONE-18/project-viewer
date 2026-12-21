@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test';
 const markdown = '# Encabezado Markdown\n\n**Negrita** y *cursiva*, `codigo-inline`.\n\n- Primero\n- Segundo\n\n> Cita de prueba\n\n```text\ncodigo-bloque\n```\n\n[Enlace seguro](https://example.com)';
 const project = { id: 1, name: 'markdown-test', repo_url: 'https://github.com/test/offline', default_branch: null, sync_status: 'error', sync_error: 'Fixture sin Git', last_synced_at: null };
 async function setup(page: Page, description: string) {
-  let goal = { id: 34, project_id: 1, title: 'Objetivo Markdown', description, status: 'pending', target_date: null, milestone_id: null, created_at: null };
+  let goal = { id: 34, project_id: 1, title: 'Tarea Markdown', description, status: 'pending', target_date: null, milestone_id: null, created_at: null };
   const writes: object[] = [];
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project] }));
@@ -18,13 +18,13 @@ async function setup(page: Page, description: string) {
     return r.fulfill({ json: goal });
   });
   await page.goto('/projects/markdown-test');
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   return writes;
 }
 
 test('Markdown se representa en Lista y Kanban sin alterar edición, plegado ni recarga', async ({ page }) => {
   const writes = await setup(page, markdown);
-  const card = page.getByRole('article').filter({ has: page.getByText('Objetivo #34', { exact: true }) });
+  const card = page.getByRole('article').filter({ has: page.getByText('Tarea #34', { exact: true }) });
   for (const view of ['Lista', 'Kanban']) {
     await page.getByRole('button', { name: view, exact: true }).click();
     const toggle = card.locator('summary');
@@ -43,15 +43,15 @@ test('Markdown se representa en Lista y Kanban sin alterar edición, plegado ni 
     await expect(card.getByRole('heading', { name: 'Encabezado Markdown', exact: true })).toBeHidden();
   }
   expect(writes).toEqual([]);
-  await card.getByRole('button', { name: 'Editar objetivo', exact: true }).click();
-  await expect(page.getByRole('form', { name: 'Formulario de objetivo' }).getByRole('textbox', { name: 'Descripción', exact: true })).toHaveValue(markdown);
+  await card.getByRole('button', { name: 'Editar tarea', exact: true }).click();
+  await expect(page.getByRole('form', { name: 'Formulario de tarea' }).getByRole('textbox', { name: 'Descripción', exact: true })).toHaveValue(markdown);
   const edited = markdown + '\n\nTexto añadido';
-  await page.getByRole('form', { name: 'Formulario de objetivo' }).getByRole('textbox', { name: 'Descripción', exact: true }).fill(edited);
-  await page.getByRole('button', { name: 'Guardar objetivo', exact: true }).click();
-  await expect(page.getByRole('form', { name: 'Formulario de objetivo' })).toHaveCount(0);
+  await page.getByRole('form', { name: 'Formulario de tarea' }).getByRole('textbox', { name: 'Descripción', exact: true }).fill(edited);
+  await page.getByRole('button', { name: 'Guardar tarea', exact: true }).click();
+  await expect(page.getByRole('form', { name: 'Formulario de tarea' })).toHaveCount(0);
   expect(writes).toEqual([{ description: edited }]);
   await page.reload();
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   await card.locator('summary').click();
   await expect(card.getByText('Texto añadido', { exact: true })).toBeVisible();
   await expect(card.getByRole('heading', { name: 'Encabezado Markdown', exact: true })).toBeVisible();
@@ -64,7 +64,7 @@ for (const width of [320, 1440]) {
     page.on('request', r => { if (r.url().includes('blocked-image.example')) remoteImages.push(r.url()); });
     const hostile = markdown + '\n\n<script>window.__markdownExecuted = true</script>\n\n<img src="https://blocked-image.example/raw.png" onerror="window.__markdownExecuted=true">\n\n![Imagen remota](https://blocked-image.example/image.png)\n\n[Enlace peligroso](javascript:alert(1))\n\n```text\n' + 'x'.repeat(500) + '\n```\n\n' + 'palabra'.repeat(100);
     await setup(page, hostile);
-    const card = page.getByRole('article').filter({ has: page.getByText('Objetivo #34', { exact: true }) });
+    const card = page.getByRole('article').filter({ has: page.getByText('Tarea #34', { exact: true }) });
     for (const view of ['Lista', 'Kanban']) {
       await page.getByRole('button', { name: view, exact: true }).click();
       await card.locator('summary').click();

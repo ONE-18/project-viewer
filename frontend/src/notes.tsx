@@ -8,7 +8,7 @@ type Fields = Pick<Note, 'title' | 'content' | 'link_type' | 'link_target'>;
 export type NoteContext = { link_type: 'commit' | 'goal' | 'milestone'; link_target: string };
 type Milestone = { id: number; version: string };
 const empty: Fields = { title: '', content: '', link_type: null, link_target: null };
-const linkNames = { commit: 'Commit', branch: 'Rama', milestone: 'Hito', goal: 'Objetivo' };
+const linkNames = { commit: 'Commit', branch: 'Rama', milestone: 'Hito', goal: 'Tarea' };
 const date = (value: string) => new Date(value).toLocaleString('es');
 export function Preview({ content }: { content: string }) {
   return <div className="note-markdown"><Markdown skipHtml remarkPlugins={[remarkGfm]} components={{ table: ({ children }) => <div className="markdown-table" role="region" aria-label="Tabla Markdown" tabIndex={0}><table>{children}</table></div>, img: ({ alt }) => <span className="notice">[Imagen bloqueada{alt ? `: ${alt}` : ''}]</span>, a: ({ href, children }) => href ? <a href={href} rel="noreferrer noopener">{children}</a> : <span>{children}</span> }}>{content}</Markdown></div>;
@@ -94,7 +94,7 @@ export function Notes({ projectId, initialContext, hasRepository = true }: { pro
       <fieldset disabled={busy}>
         <label>Título<input autoFocus required maxLength={200} value={fields.title} onChange={e => setFields({ ...fields, title: e.target.value })} /></label>
         <label>Contenido Markdown<textarea maxLength={100000} value={fields.content} onChange={e => setFields({ ...fields, content: e.target.value })} /></label>
-        <label>Tipo de enlace<select value={fields.link_type || ''} onChange={e => setFields({ ...fields, link_type: (e.target.value || null) as Note['link_type'], link_target: null })}><option value="">Sin enlace</option>{hasRepository && <><option value="commit">Commit</option><option value="branch">Rama</option></>}<option value="milestone">Hito</option><option value="goal">Objetivo</option></select></label>
+        <label>Tipo de enlace<select value={fields.link_type || ''} onChange={e => setFields({ ...fields, link_type: (e.target.value || null) as Note['link_type'], link_target: null })}><option value="">Sin enlace</option>{hasRepository && <><option value="commit">Commit</option><option value="branch">Rama</option></>}<option value="milestone">Hito</option><option value="goal">Tarea</option></select></label>
         {fields.link_type === 'commit' && <label>SHA completo<input required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value })} placeholder="40 caracteres hexadecimales" /></label>}
         {fields.link_type === 'branch' && <label>Rama existente<input required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value })} /></label>}
         {fields.link_type === 'milestone' && <>
@@ -103,8 +103,8 @@ export function Notes({ projectId, initialContext, hasRepository = true }: { pro
           <label>Hito<select aria-label="Hito" required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value || null })}><option value="">Selecciona un hito</option>{fields.link_target && !milestones.some(m => String(m.id) === fields.link_target) && <option value={fields.link_target}>{fields.link_target} (referencia conservada)</option>}{milestones.map(m => <option key={m.id} value={String(m.id)}>{m.version}</option>)}</select></label>
         </>}
         {fields.link_type === 'goal' && <>
-          {goalError && <div role="alert"><p>{goalError}</p><button type="button" onClick={() => setGoalRetry(r => r + 1)}>Reintentar objetivos</button></div>}
-          <label>Objetivo<select aria-label="Objetivo" required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value || null })}><option value="">Selecciona un objetivo</option>{fields.link_target && !goals.some(g => String(g.id) === fields.link_target) && <option value={fields.link_target}>{fields.link_target} (referencia conservada)</option>}{goals.map(g => <option key={g.id} value={String(g.id)}>{g.title}</option>)}</select></label>
+          {goalError && <div role="alert"><p>{goalError}</p><button type="button" onClick={() => setGoalRetry(r => r + 1)}>Reintentar tareas</button></div>}
+          <label>Tarea<select aria-label="Tarea" required value={fields.link_target || ''} onChange={e => setFields({ ...fields, link_target: e.target.value || null })}><option value="">Selecciona una tarea</option>{fields.link_target && !goals.some(g => String(g.id) === fields.link_target) && <option value={fields.link_target}>{fields.link_target} (referencia conservada)</option>}{goals.map(g => <option key={g.id} value={String(g.id)}>{g.title}</option>)}</select></label>
         </>}
         <div className="planning-actions"><button type="submit">Guardar nota</button><button type="button" onClick={() => setEditing(null)}>Cancelar</button></div>
       </fieldset>

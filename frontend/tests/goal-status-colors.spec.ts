@@ -19,7 +19,7 @@ async function setup(page: Page) {
     return r.fulfill({ json: goals.find(g => g.id === id) });
   });
   await page.goto('/projects/status-colors-test');
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   return writes;
 }
 
@@ -27,7 +27,7 @@ for (const width of [320, 1440]) {
   test(`colores y etiquetas de estado accesibles en Lista/Kanban, temas y cambios a ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const writes = await setup(page);
-    const card = (id: number) => page.getByRole('article').filter({ has: page.getByText(`Objetivo #${id}`, { exact: true }) });
+    const card = (id: number) => page.getByRole('article').filter({ has: page.getByText(`Tarea #${id}`, { exact: true }) });
     for (const theme of ['light', 'dark']) {
       if (theme === 'dark') await page.getByRole('button', { name: 'Activar tema oscuro', exact: true }).click();
       for (const view of ['Lista', 'Kanban']) {
@@ -54,7 +54,7 @@ for (const width of [320, 1440]) {
           expect(colors.textContrast).toBeGreaterThanOrEqual(4.5);
           expect(colors.borderContrast).toBeGreaterThanOrEqual(3);
           accents.push(colors.accent);
-          await expect(goal.getByRole('button', { name: 'Editar objetivo', exact: true })).toBeVisible();
+          await expect(goal.getByRole('button', { name: 'Editar tarea', exact: true })).toBeVisible();
         }
         expect(new Set(accents).size).toBe(3);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -69,7 +69,7 @@ for (const width of [320, 1440]) {
     expect(await card(1).evaluate(e => getComputedStyle(e).borderInlineStartColor)).toBe(completedColor);
     expect(writes).toEqual([{ status: 'done' }]);
     await page.reload();
-    await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
     await expect(card(1).locator('.goal-status-badge')).toHaveText('Completado');
   });
 }

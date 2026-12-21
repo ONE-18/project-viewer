@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openFirstProject, switchProject } from './navigation';
 
-test('vincula una nota a un objetivo del proyecto', async ({ page }) => {
+test('vincula una nota a una tarea del proyecto', async ({ page }) => {
   const project = { id: 1, name: 'repo', repo_url: 'https://github.com/a/b', sync_status: 'error', sync_error: 'Offline' };
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project] }));
@@ -20,7 +20,7 @@ test('vincula una nota a un objetivo del proyecto', async ({ page }) => {
   await page.getByLabel('Título', { exact: true }).fill('Decisión');
   await page.getByLabel('Contenido Markdown').fill('Detalle');
   await page.getByLabel('Tipo de enlace').selectOption('goal');
-  await page.getByLabel('Objetivo', { exact: true }).selectOption('7');
+  await page.getByLabel('Tarea', { exact: true }).selectOption('7');
   await page.getByRole('button', { name: 'Guardar nota', exact: true }).click();
-  await expect(page.getByRole('article')).toContainText('Objetivo: 7');
+  await expect(page.getByRole('article')).toContainText('Tarea: 7');
 });

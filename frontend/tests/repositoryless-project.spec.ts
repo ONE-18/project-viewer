@@ -31,8 +31,8 @@ for (const width of [320, 1440]) {
     await page.getByLabel('Idea y alcance').fill('Planificar antes de crear Git');
     await page.getByRole('button', { name: 'Crear sin repositorio', exact: true }).click();
     await expect(page).toHaveURL(/\/projects\/Idea%20%2F%20alcance$/);
-    await expect(page.getByRole('tab', { name: 'Objetivos', exact: true })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('button', { name: 'Nuevo objetivo', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Tareas', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('button', { name: 'Nueva tarea', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Historial', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Sincronizar', exact: true })).toHaveCount(0);
     await expect(page.getByText('Planificar antes de crear Git', { exact: true })).toBeVisible();
@@ -42,11 +42,11 @@ for (const width of [320, 1440]) {
     await expect(page.getByLabel('Tag existente')).toHaveCount(0);
     await page.getByRole('tab', { name: 'Notas', exact: true }).click();
     await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
-    await expect(page.getByLabel('Tipo de enlace').locator('option')).toHaveText(['Sin enlace', 'Hito', 'Objetivo']);
+    await expect(page.getByLabel('Tipo de enlace').locator('option')).toHaveText(['Sin enlace', 'Hito', 'Tarea']);
     await page.getByRole('tab', { name: 'Resumen', exact: true }).click();
     await expect(page.getByRole('article', { name: 'Resumen del proyecto' })).toContainText('Planificar antes de crear Git');
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Nuevo objetivo', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nueva tarea', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Volver a proyectos', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Abrir proyecto Idea / alcance' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sincronizar todos', exact: true })).toBeDisabled();

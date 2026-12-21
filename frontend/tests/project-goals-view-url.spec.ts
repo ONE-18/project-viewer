@@ -6,7 +6,7 @@ const path = `/projects/${encodeURIComponent(project.name)}`;
 async function setup(page: Page) {
   await page.route('**/api/session', r => r.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', r => r.fulfill({ json: [project, idea] }));
-  await page.route('**/api/projects/*/goals', r => r.fulfill({ json: [{ id: 35, project_id: 1, title: 'Objetivo de prueba', description: '', status: 'pending', target_date: null, milestone_id: null }] }));
+  await page.route('**/api/projects/*/goals', r => r.fulfill({ json: [{ id: 35, project_id: 1, title: 'Tarea de prueba', description: '', status: 'pending', target_date: null, milestone_id: null }] }));
   await page.route('**/api/projects/*/milestones', r => r.fulfill({ json: [] }));
   await page.route('**/api/projects/*/notes', r => r.fulfill({ json: [] }));
   await page.route('**/api/projects/*/goal-order', r => r.fulfill({ json: { mode: 'created_desc', revision: 0, goal_ids: [35] } }));
@@ -76,7 +76,7 @@ test('bare idea links default to list; chosen view survives tabs but never leaks
     await page.getByRole('tab', { name: tab, exact: true }).click();
     await selected(page, tab);
     expect(new URL(page.url()).searchParams.get('view')).toBe('kanban');
-    await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
     await viewSelected(page, 'Kanban');
   }
   await page.reload();
@@ -85,6 +85,6 @@ test('bare idea links default to list; chosen view survives tabs but never leaks
   await page.getByRole('link', { name: `Abrir proyecto ${project.name}`, exact: true }).click();
   await selected(page, 'Historial');
   expect(new URL(page.url()).search).toBe('');
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   await viewSelected(page, 'Lista');
 });

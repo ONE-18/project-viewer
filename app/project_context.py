@@ -69,9 +69,9 @@ def compose_context(db, project_id, generated_at):
             if live:
                 goal = json_snapshot(serialize_goal(live))
         if goal is None:
-            missing.append("Objetivo actual no disponible o no vinculado; snapshot histórico conservado si existe.")
+            missing.append("Tarea actual no disponible o no vinculada; snapshot histórico conservado si existe.")
         if handoff["goal_snapshot"] is None:
-            missing.append("Sin snapshot de objetivo ni criterios al guardar.")
+            missing.append("Sin snapshot de tarea ni criterios al guardar.")
         if not handoff["relevant_notes"]:
             missing.append("Sin notas relevantes seleccionadas explícitamente.")
         for index, ref in enumerate(handoff["relevant_notes"]):
@@ -92,7 +92,7 @@ def compose_context(db, project_id, generated_at):
             if value is None or value == "unknown":
                 missing.append(f"Código declarado desconocido: {field}.")
     else:
-        missing.append("Sin relevo: faltan punto de continuación, objetivo, criterios y referencias explícitas.")
+        missing.append("Sin relevo: faltan punto de continuación, tarea, criterios y referencias explícitas.")
     packet = {"version": 1, "generated_at": generated_at, "project": identity,
               "handoff": handoff, "current_goal": goal, "notes": notes,
               "sources": sources, "missing": missing, "reception": RECEPTION}
@@ -107,9 +107,9 @@ def compose_context(db, project_id, generated_at):
                                     if k not in {"declared", "goal_snapshot", "relevant_notes"}}))
         parts.append(source_section("Contenido del relevo · declarado, no verificado",
                                     sources["handoff"] + "#/declared", handoff["declared"]))
-        parts.append(source_section("Objetivo y criterios · snapshot histórico al guardar el relevo",
+        parts.append(source_section("Tarea y criterios · snapshot histórico al guardar el relevo",
                                     sources["handoff"] + "#/goal_snapshot", handoff["goal_snapshot"]))
-        parts.append(source_section("Objetivo y criterios · estado actual al generar (puede diferir)",
+        parts.append(source_section("Tarea y criterios · estado actual al generar (puede diferir)",
                                     base + f"/goals#id={handoff['goal_id']}" if goal else
                                     sources["handoff"] + "#/goal_id", goal))
         for index, note in enumerate(notes):

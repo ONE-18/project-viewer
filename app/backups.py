@@ -120,7 +120,7 @@ class BackupHandoff(StrictModel):
     @model_validator(mode="after")
     def complete_snapshots(self):
         if self.goal_id is not None and self.goal_snapshot is None:
-            raise ValueError("Falta snapshot de objetivo")
+            raise ValueError("Falta snapshot de tarea")
         ids = [ref.note_id for ref in self.relevant_notes if ref.note_id is not None]
         if len(set(ids)) != len(ids):
             raise ValueError("Notas repetidas")
@@ -195,7 +195,7 @@ class Backup(StrictModel):
             if handoff.goal_id is not None:
                 goal = indexes["goals"].get(handoff.goal_id)
                 if goal is None or goal.project_id != handoff.project_id:
-                    raise ValueError("Objetivo del relevo ajeno o inexistente")
+                    raise ValueError("Tarea del relevo ajena o inexistente")
             for reference in handoff.relevant_notes:
                 if reference.note_id is not None:
                     note = indexes["notes"].get(reference.note_id)

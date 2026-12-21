@@ -16,7 +16,7 @@ test('real project link opens exact encoded name and survives reload and history
   await expect(page.getByRole('heading', { name: project.name, exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: project.name, exact: true })).toBeVisible();
-  await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
   await page.goBack();
   await expect(page.getByRole('tab', { name: 'Historial', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.goBack();
@@ -24,7 +24,7 @@ test('real project link opens exact encoded name and survives reload and history
   await page.goForward();
   await expect(page.getByRole('tab', { name: 'Historial', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.goForward();
-  await expect(page.getByRole('tab', { name: 'Objetivos', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Tareas', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
 
 for (const invalid of ['/projects', '/projects/', '/projects/a/b', '/projects/%ZZ', '/projects/%E0%A4%A', '/projects/missing']) {

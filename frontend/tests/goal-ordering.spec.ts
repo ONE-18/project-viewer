@@ -17,8 +17,8 @@ test('orden automático persiste por proyecto y agrupa estados en Lista y Kanban
       ids.push((await response.json()).id);
     }
     await page.goto('/projects/ordering-one');
-    await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
-    const selector = page.getByRole('combobox', { name: 'Orden de objetivos', exact: true });
+    await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
+    const selector = page.getByRole('combobox', { name: 'Orden de tareas', exact: true });
     await expect(selector).toHaveValue('created_desc');
     const notices = page.locator('.goal-list > article > .notice');
     for (const [mode, indices] of [
@@ -27,16 +27,16 @@ test('orden automático persiste por proyecto y agrupa estados en Lista y Kanban
     ] as const) {
       await selector.selectOption(mode);
       await expect(selector).toBeEnabled();
-      await expect(notices).toHaveText(indices.map(i => `Objetivo #${ids[i]}`));
+      await expect(notices).toHaveText(indices.map(i => `Tarea #${ids[i]}`));
       expect((await (await request.get(`${base}/goal-order`)).json()).mode).toBe(mode);
     }
     await page.reload();
-    await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
     await expect(selector).toHaveValue('title_desc');
-    await expect(notices).toHaveText([2, 0, 1, 3].map(i => `Objetivo #${ids[i]}`));
+    await expect(notices).toHaveText([2, 0, 1, 3].map(i => `Tarea #${ids[i]}`));
     await page.getByRole('button', { name: 'Kanban', exact: true }).click();
     await expect(page.locator('.kanban-column > h4')).toHaveText(['Pendientes', 'En curso', 'Completados']);
-    await expect(page.getByRole('region', { name: 'Pendientes', exact: true }).locator('article > .notice')).toHaveText([0, 1].map(i => `Objetivo #${ids[i]}`));
+    await expect(page.getByRole('region', { name: 'Pendientes', exact: true }).locator('article > .notice')).toHaveText([0, 1].map(i => `Tarea #${ids[i]}`));
     expect((await (await request.get('/api/projects/2/goal-order')).json()).mode).toBe('created_desc');
   } finally {
     for (const id of ids) await request.delete(`${base}/goals/${id}`);
@@ -56,34 +56,34 @@ test('Manual mueve con teclado dentro de estado, persiste y no recupera una disp
       ids.push((await response.json()).id);
     }
     await page.goto('/projects/ordering-one');
-    await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
-    const selector = page.getByRole('combobox', { name: 'Orden de objetivos', exact: true });
+    await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
+    const selector = page.getByRole('combobox', { name: 'Orden de tareas', exact: true });
     const notices = page.locator('.goal-list > article > .notice');
     await selector.selectOption('manual');
-    await expect(notices).toHaveText([2, 1, 0, 3].map(i => `Objetivo #${ids[i]}`));
-    const move = page.getByRole('button', { name: `Subir objetivo #${ids[0]}`, exact: true });
+    await expect(notices).toHaveText([2, 1, 0, 3].map(i => `Tarea #${ids[i]}`));
+    const move = page.getByRole('button', { name: `Subir tarea #${ids[0]}`, exact: true });
     await expect(move).toBeVisible();
     await move.focus();
     await page.keyboard.press('Enter');
-    await expect(notices).toHaveText([2, 0, 1, 3].map(i => `Objetivo #${ids[i]}`));
+    await expect(notices).toHaveText([2, 0, 1, 3].map(i => `Tarea #${ids[i]}`));
     await expect(move).toBeDisabled();
-    await expect(page.getByRole('button', { name: `Bajar objetivo #${ids[1]}`, exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: `Bajar tarea #${ids[1]}`, exact: true })).toBeDisabled();
     await page.reload();
-    await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
     await expect(selector).toHaveValue('manual');
-    await expect(notices).toHaveText([2, 0, 1, 3].map(i => `Objetivo #${ids[i]}`));
+    await expect(notices).toHaveText([2, 0, 1, 3].map(i => `Tarea #${ids[i]}`));
     await selector.selectOption('title_asc');
-    await expect(notices).toHaveText([2, 1, 0, 3].map(i => `Objetivo #${ids[i]}`));
+    await expect(notices).toHaveText([2, 1, 0, 3].map(i => `Tarea #${ids[i]}`));
     await expect(move).toHaveCount(0);
     await selector.selectOption('manual');
-    await expect(notices).toHaveText([2, 1, 0, 3].map(i => `Objetivo #${ids[i]}`));
+    await expect(notices).toHaveText([2, 1, 0, 3].map(i => `Tarea #${ids[i]}`));
     await page.getByRole('button', { name: 'Kanban', exact: true }).click();
-    await page.getByRole('button', { name: `Bajar objetivo #${ids[1]}`, exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Pendientes', exact: true }).locator('article > .notice')).toHaveText([0, 1].map(i => `Objetivo #${ids[i]}`));
+    await page.getByRole('button', { name: `Bajar tarea #${ids[1]}`, exact: true }).click();
+    await expect(page.getByRole('region', { name: 'Pendientes', exact: true }).locator('article > .notice')).toHaveText([0, 1].map(i => `Tarea #${ids[i]}`));
     // Another client changes the preference: stale UI must not overwrite it.
     const state = await (await request.get(`${base}/goal-order`)).json();
     expect((await request.put(`${base}/goal-order`, { data: { mode: 'title_desc', revision: state.revision } })).ok()).toBe(true);
-    await page.getByRole('button', { name: `Subir objetivo #${ids[1]}`, exact: true }).click();
+    await page.getByRole('button', { name: `Subir tarea #${ids[1]}`, exact: true }).click();
     await expect(page.getByRole('alert')).toContainText('El orden ha cambiado');
     expect((await (await request.get(`${base}/goal-order`)).json()).mode).toBe('title_desc');
     await page.getByRole('button', { name: 'Actualizar planificación', exact: true }).click();
@@ -94,9 +94,9 @@ test('Manual mueve con teclado dentro de estado, persiste y no recupera una disp
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: '/repo/.git/task-goal-ordering/manual-mobile.png', fullPage: true });
     await page.goto('/projects/ordering-two');
-    await page.getByRole('tab', { name: 'Objetivos', exact: true }).click();
+    await page.getByRole('tab', { name: 'Tareas', exact: true }).click();
     await expect(selector).toHaveValue('created_desc');
-    await expect(page.getByText('Todavía no hay objetivos.')).toBeVisible();
+    await expect(page.getByText('Todavía no hay tareas.')).toBeVisible();
   } finally {
     for (const id of ids) await request.delete(`${base}/goals/${id}`);
     const state = await (await request.get(`${base}/goal-order`)).json();
