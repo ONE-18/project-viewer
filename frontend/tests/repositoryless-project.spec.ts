@@ -30,7 +30,7 @@ for (const width of [320, 1440]) {
     await page.getByLabel('Nombre del proyecto').fill('Idea / alcance');
     await page.getByLabel('Idea y alcance').fill('Planificar antes de crear Git');
     await page.getByRole('button', { name: 'Crear sin repositorio', exact: true }).click();
-    await expect(page).toHaveURL(/\/projects\/Idea%20%2F%20alcance$/);
+    await expect(page).toHaveURL(/\/projects\/1\/idea-alcance$/);
     await expect(page.getByRole('tab', { name: 'Tareas', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('button', { name: 'Nueva tarea', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Historial', exact: true })).toHaveCount(0);

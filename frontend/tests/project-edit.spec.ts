@@ -41,13 +41,13 @@ for (const repository of [null, 'https://github.com/test/offline.git']) {
     await expect(page.getByText('Descripción editada', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Tarea conservada', exact: true })).toBeVisible();
     await expect(page).toHaveTitle('Nombre nuevo ñ - PV');
-    expect(decodeURIComponent(new URL(page.url()).pathname)).toBe('/projects/Nombre nuevo ñ');
+    expect(decodeURIComponent(new URL(page.url()).pathname)).toBe('/projects/1/nombre-nuevo-n');
     expect(new URL(page.url()).search).toBe('?tab=goals&view=kanban&keep=1');
     expect(new URL(page.url()).hash).toBe('#anchor');
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Nombre nuevo ñ', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Volver a proyectos', exact: true }).click();
-    await expect(page.getByRole('link', { name: 'Abrir proyecto Nombre nuevo ñ', exact: true })).toHaveAttribute('href', '/projects/Nombre%20nuevo%20%C3%B1');
+    await expect(page.getByRole('link', { name: 'Abrir proyecto Nombre nuevo ñ', exact: true })).toHaveAttribute('href', '/projects/1/nombre-nuevo-n');
   });
 }
 

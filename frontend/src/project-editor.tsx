@@ -40,7 +40,7 @@ export function ProjectEditor({ project, onSaved }: { project: Project; onSaved:
     {!draft ? <button onClick={edit}>Editar proyecto</button> : <form className="planning-form" aria-label="Editar proyecto" onSubmit={event => void save(event)}>
       <h4>Editar proyecto</h4>
       <label>Nombre del proyecto<input autoFocus required maxLength={200} disabled={busy} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-      <p className="notice">Cambiar el nombre cambia la URL del proyecto; los enlaces anteriores dejarán de funcionar.</p>
+      <p className="notice">Cambiar el nombre actualiza la URL del proyecto. Los enlaces antiguos por nombre pueden dejar de funcionar.</p>
       <label>Descripción del proyecto<textarea maxLength={20000} disabled={busy} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
       {error && <p className="error-message" role="alert">{error}</p>}
       <div className="planning-actions"><button type="submit" disabled={busy || !draft.name.trim()}>{busy ? 'Guardando…' : 'Guardar proyecto'}</button><button type="button" disabled={busy} onClick={() => { setDraft(null); setError(''); }}>Cancelar</button></div>

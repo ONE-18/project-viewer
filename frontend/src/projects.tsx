@@ -7,6 +7,7 @@ import { ProjectCatalog } from './project-catalog';
 import { BranchPicker } from './branch-picker';
 import { ProjectDocument } from './project-document';
 import { ProjectEditor } from './project-editor';
+import { projectPath } from './project-route';
 
 export type Project = { description?: string; created_at?: string; repo_created_at?: string | null; last_commit_at?: string | null; id: string | number; name: string; repo_url: string | null; default_branch: string | null; last_synced_at: string | null; sync_status: 'not_configured' | 'pending' | 'syncing' | 'ready' | 'error'; sync_error: string | null };
 type ProjectTab = 'history' | 'goals' | 'milestones' | 'notes' | 'document' | 'handoffs';
@@ -118,16 +119,21 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   }
   let routeError = '';
   let name: string | null = null;
+  let routeId: string | null = null;
   if (path !== '/') {
     try {
-      const match = /^\/projects\/([^/]+)$/.exec(path);
-      if (!match) throw new Error();
-      name = decodeURIComponent(match[1]);
-      if (!name || /[\u0000-\u001f\u007f]/.test(name)) throw new Error();
+      const canonical = /^\/projects\/([1-9][0-9]*)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path);
+      if (canonical) routeId = canonical[1];
+      else {
+        const match = /^\/projects\/([^/]+)$/.exec(path);
+        if (!match) throw new Error();
+        name = decodeURIComponent(match[1]);
+        if (!name || /[\u0000-\u001f\u007f]/.test(name)) throw new Error();
+      }
     } catch { routeError = 'Nombre de proyecto o URL no válido.'; }
   }
-  const matches = name === null ? [] : projects.filter(p => p.name === name);
-  if (!routeError && name !== null && matches.length !== 1) routeError = matches.length > 1 ? 'Nombre de proyecto ambiguo: hay varios proyectos con ese nombre.' : 'No se ha encontrado el proyecto.';
+  const matches = routeId !== null ? projects.filter(p => String(p.id) === routeId) : name === null ? [] : projects.filter(p => p.name === name);
+  if (!routeError && (name !== null || routeId !== null) && matches.length !== 1) routeError = matches.length > 1 ? 'Nombre de proyecto ambiguo: hay varios proyectos con ese nombre.' : 'No se ha encontrado el proyecto.';
   const project = !routeError && matches.length === 1 ? matches[0] : undefined;
   useEffect(() => {
     document.title = project ? `${project.name} - PV` : 'Project Viewer';
@@ -173,7 +179,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   useEffect(() => {
     const params = new URLSearchParams(route.search);
     if (!project) return;
-    // Normalize both route controls together: separate effects could overwrite each other.
+    // Normalize the project path and both controls together to avoid stale URL overwrites.
     let changed = false;
     if (params.has('tab') && (params.get('tab') !== tab || params.getAll('tab').length !== 1)) {
       params.set('tab', tab); changed = true;
@@ -181,13 +187,17 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     if (params.has('view') && (params.get('view') !== view || params.getAll('view').length !== 1)) {
       params.set('view', view); changed = true;
     }
-    if (changed) navigate(`${path}?${params.toString()}${window.location.hash}`, true);
-  }, [path, route.search, project?.id, tab, view]);
+    const canonicalPath = projectPath(project);
+    if (changed || canonicalPath !== path) {
+      const search = params.toString();
+      navigate(`${canonicalPath}${search ? `?${search}` : ''}${window.location.hash}`, true);
+    }
+  }, [path, route.search, project?.id, project?.name, tab, view]);
   const [noteContext, setNoteContext] = useState<(NoteContext & { projectId: string | number }) | null>(null);
   useLayoutEffect(() => {
     setNoteContext(null); setBranch(previous => previous.length ? [] : previous); setBranches([]); setGraph(null);
     setSha(''); setDetail(null); setError(''); setDetailError('');
-  }, [path, project?.id]);
+  }, [project?.id]);
   function addContextNote(context: NoteContext) {
     if (!project) return;
     setNoteContext({ ...context, projectId: project.id });
@@ -201,10 +211,10 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     setProjects(previous => previous.some(p => p.id === next.id) ? previous.map(p => p.id === next.id ? next : p) : [...previous, next]);
   }
   function added(next: Project) {
-    update(next); navigate(`/projects/${encodeURIComponent(next.name)}`); setActionError('');
+    update(next); navigate(projectPath(next)); setActionError('');
   }
   function openProject(next: Project) {
-    navigate(`/projects/${encodeURIComponent(next.name)}`);
+    navigate(projectPath(next));
   }
   useEffect(() => {
     const pending = projects.filter(p => p.sync_status === 'pending' || p.sync_status === 'syncing');
@@ -331,7 +341,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     <ProjectEditor key={String(project.id)} project={project} onSaved={next => {
       update(next);
       if (next.name !== project.name && window.location.pathname === path) {
-        navigate(`/projects/${encodeURIComponent(next.name)}${window.location.search}${window.location.hash}`, true);
+        navigate(`${projectPath(next)}${window.location.search}${window.location.hash}`, true);
       }
     }} />
     {project.repo_url ? <p className="project-url"><a href={project.repo_url} target="_blank" rel="noopener noreferrer">{project.repo_url}</a></p> : <p className="notice">Sin repositorio. Puedes definir la idea, las tareas, los hitos y las notas sin Git.</p>}

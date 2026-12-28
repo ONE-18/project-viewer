@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 
 const project = { id: 7, name: 'Mi proyecto ñ #?%/uno', repo_url: 'https://github.com/team/repo', default_branch: 'main', sync_status: 'ready', sync_error: null, last_synced_at: null };
-const path = `/projects/${encodeURIComponent(project.name)}`;
+const legacyPath = `/projects/${encodeURIComponent(project.name)}`;
+const path = "/projects/7/mi-proyecto-n-uno";
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/session', route => route.fulfill({ json: { authenticated: true, auth_required: false } }));
   await page.route('**/api/projects', route => route.fulfill({ json: [project] }));
   await page.route('**/api/projects/7/graph?*', route => route.fulfill({ json: { commits: [], branches: ['main'], tags: [], truncated: false } }));
 });
-test('real project link opens exact encoded name and survives reload and history', async ({ page }) => {
+test('real project link opens clean canonical URL and survives reload and history', async ({ page }) => {
   await page.goto('/');
   const link = page.getByRole('link', { name: `Abrir proyecto ${project.name}`, exact: true });
   await expect(link).toHaveAttribute('href', path);
@@ -47,7 +48,7 @@ for (const invalid of ['/projects', '/projects/', '/projects/a/b', '/projects/%Z
 }
 test('duplicate exact names are ambiguous, never resolved by ID', async ({ page }) => {
   await page.route('**/api/projects', route => route.fulfill({ json: [project, { ...project, id: 8 }] }));
-  await page.goto(path);
+  await page.goto(legacyPath);
   await expect(page.getByRole('alert')).toContainText('ambiguo');
   await expect(page.getByRole('region', { name: 'Historial del proyecto' })).toHaveCount(0);
 });

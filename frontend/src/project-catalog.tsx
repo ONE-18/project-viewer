@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Project } from './projects';
+import { projectPath } from './project-route';
 import './project-catalog.css';
 
 type Preferences = {
@@ -106,7 +107,7 @@ export function ProjectCatalog({ projects, onSelect, onSync, busy }: { projects:
       {syncing.length > 0 && <p className="catalog-sync-current">En curso: {syncing.map(project => project.name).join(', ')}</p>}
     </div>}
     {!visible.length ? <div className="catalog-empty"><h3>{projects.length ? 'No hay coincidencias' : 'Todavía no hay proyectos'}</h3><p>{projects.length ? 'Prueba otra búsqueda o limpia los filtros.' : 'Añade un repositorio de GitHub para empezar.'}</p></div> : <ul className={`catalog-items catalog-${view}`}>
-      {visible.map(project => <li key={project.id}><a href={`/projects/${encodeURIComponent(project.name)}`} className="catalog-project" aria-label={`Abrir proyecto ${project.name}`} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onSelect(project); } }}>
+      {visible.map(project => <li key={project.id}><a href={projectPath(project)} className="catalog-project" aria-label={`Abrir proyecto ${project.name}`} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onSelect(project); } }}>
         <span className="catalog-identity"><span className="catalog-account">{project.repo_url === null ? 'Sin repositorio' : owner(project) || 'Cuenta no disponible'}</span><strong>{project.name}</strong></span>
         <span className={`catalog-status catalog-status-${project.sync_status}`}>{statuses[project.sync_status]}</span>
         <span className="catalog-dates"><ProjectDate label="Creado en GitHub" value={project.repo_created_at} missing="Fecha de creación no disponible" /><ProjectDate label="Último commit" value={project.last_commit_at} missing="Sin commits o pendiente de sincronizar" /><ProjectDate label="Incorporado" value={project.created_at} missing="Fecha no disponible" /><ProjectDate label="Última sincronización" value={project.last_synced_at} missing="Sin fecha de sincronización" /></span>
