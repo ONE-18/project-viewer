@@ -180,7 +180,8 @@ select:focus-visible { outline: 3px solid #5caa94; outline-offset: 3px; }
 }
 
 .planning-order { margin-block: 1rem; }
-.planning-order label { display: grid; gap: .4rem; max-width: 24rem; }
+.planning-order-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.planning-order label { display: grid; flex: 1 1 14rem; gap: .4rem; max-width: 24rem; }
 .planning-order select { min-width: 0; width: 100%; }
 
 /* Objetivos: etiqueta textual y acento de estado, también en Kanban. */

@@ -41,6 +41,10 @@ Copias JSON v1: incluyen descripción y URL nula; las anteriores sin descripció
 
 La migración `0012` hace nullable `repo_url` y añade descripción vacía a proyectos anteriores. Reconstruye la tabla padre conservando IDs, índices y referencias: `app.database.upgrade_database` desactiva FK **antes** de `BEGIN IMMEDIATE`, ejecuta Alembic en una transacción explícita, comprueba `foreign_key_check`/`integrity_check` antes de confirmar y restablece FK incluso al fallar. No ejecutar esta revisión mediante una conexión externa con FK activas dentro de una transacción. El downgrade se niega si quedan ideas sin repositorio; no inventa URLs ni elimina proyectos.
 
+## Filtrar tareas por hito
+
+En Tareas, **Filtrar por hito** muestra todos, los que no tienen hito o los de uno concreto, en Lista y Kanban. Se guarda en la URL (`?milestone=ID|none`); un hito inexistente no filtra. Cada hito tiene **Ver tareas**. En orden Manual, Subir/Bajar intercambian con la siguiente tarea visible. Una tarea nueva toma el hito filtrado.
+
 ## Borrar proyectos
 
 Dentro del proyecto, **Eliminar proyecto** pide confirmación y borra de forma irreversible el proyecto con sus tareas, hitos, notas, relevos y la copia Git local. No modifica el repositorio de GitHub. API: `DELETE /api/projects/{id}` (204), solo con sesión humana; los tokens de agente no pueden borrar. Responde 409 mientras el proyecto se sincroniza. Para recuperar datos borrados hace falta una copia de seguridad previa.
