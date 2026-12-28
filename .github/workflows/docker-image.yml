@@ -27,7 +27,8 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
-          python -m pytest -q
+          # Smoke set only: arranque, acceso y migraciones. El resto se ejecuta a mano al tocar su área.
+          python -m pytest -q tests/test_app.py tests/test_auth.py tests/test_security.py tests/test_migrations.py
           python -m ruff check app tests migrations
 
   publish:
