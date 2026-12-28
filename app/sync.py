@@ -3,7 +3,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models import Project
@@ -33,6 +33,19 @@ class SyncManager:
                 project.sync_error = None
                 db.commit()
             self.executor.submit(self._sync, project_id)
+            return True
+
+    def delete(self, project_id: int) -> bool:
+        """Delete an idle project; refuse while its synchronization is queued or running."""
+        with self.lock:
+            if project_id in self.pending:
+                return False
+            # Mirror first: if the database write fails, the next sync clones it again.
+            # It must not survive the row, because SQLite can reuse the project ID.
+            self.service.remove(project_id)
+            with Session(self.engine) as db:
+                db.execute(delete(Project).where(Project.id == project_id))
+                db.commit()
             return True
 
     def enqueue_all(self):

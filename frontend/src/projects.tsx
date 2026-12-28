@@ -338,7 +338,11 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     {routeError && <div role="alert"><p>{routeError}</p><button onClick={() => navigate('/')}>Volver a proyectos</button></div>}
     {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} onSync={() => void syncAll()} busy={busy} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
     <div className="project-toolbar"><button onClick={() => navigate('/')}>Volver a proyectos</button><h3>{project.name}</h3>{project.repo_url && <><BranchPicker key={String(project.id)} branches={[...primaryBranches, ...branches.filter(b => !primaryBranches.includes(b))]} selected={branch} disabled={active} onChange={setBranch} /><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></>}</div>
-    <ProjectEditor key={String(project.id)} project={project} onSaved={next => {
+    <ProjectEditor key={String(project.id)} project={project} onDeleted={() => {
+      setProjects(previous => previous.filter(p => p.id !== project.id));
+      // Replace: Back must not return to the deleted project.
+      if (window.location.pathname === path) navigate('/', true);
+    }} onSaved={next => {
       update(next);
       if (next.name !== project.name && window.location.pathname === path) {
         navigate(`${projectPath(next)}${window.location.search}${window.location.hash}`, true);

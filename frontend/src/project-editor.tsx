@@ -3,7 +3,7 @@ import { request, type Project } from './projects';
 
 type Draft = { name: string; description: string; originalName: string; originalDescription: string };
 
-export function ProjectEditor({ project, onSaved }: { project: Project; onSaved: (next: Project) => void }) {
+export function ProjectEditor({ project, onSaved, onDeleted }: { project: Project; onSaved: (next: Project) => void; onDeleted: () => void }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -11,6 +11,17 @@ export function ProjectEditor({ project, onSaved }: { project: Project; onSaved:
   function edit() {
     setError('');
     setDraft({ name: project.name, description: project.description || '', originalName: project.name, originalDescription: project.description || '' });
+  }
+  async function remove() {
+    if (working.current) return;
+    const mirror = project.repo_url ? ' El repositorio de GitHub no se modifica.' : '';
+    if (!window.confirm(`¿Eliminar el proyecto «${project.name}»? Se borrarán sus tareas, hitos, notas y relevos. No se puede deshacer.${mirror}`)) return;
+    working.current = true; setBusy(true); setError('');
+    try {
+      await request<void>(`projects/${encodeURIComponent(project.id)}`, { method: 'DELETE' });
+      onDeleted();
+    } catch (e) { setError((e as Error).message); }
+    finally { working.current = false; setBusy(false); }
   }
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -37,7 +48,10 @@ export function ProjectEditor({ project, onSaved }: { project: Project; onSaved:
     finally { working.current = false; setBusy(false); }
   }
   return <div className="project-editor">
-    {!draft ? <button onClick={edit}>Editar proyecto</button> : <form className="planning-form" aria-label="Editar proyecto" onSubmit={event => void save(event)}>
+    {!draft ? <>
+      <div className="planning-actions"><button disabled={busy} onClick={edit}>Editar proyecto</button><button disabled={busy} onClick={() => void remove()}>{busy ? 'Eliminando…' : 'Eliminar proyecto'}</button></div>
+      {error && <p className="error-message" role="alert">{error}</p>}
+    </> : <form className="planning-form" aria-label="Editar proyecto" onSubmit={event => void save(event)}>
       <h4>Editar proyecto</h4>
       <label>Nombre del proyecto<input autoFocus required maxLength={200} disabled={busy} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
       <p className="notice">Cambiar el nombre actualiza la URL del proyecto. Los enlaces antiguos por nombre pueden dejar de funcionar.</p>

@@ -135,6 +135,19 @@ def project_router(app, require_auth):
             db.refresh(project)
             return serialize(project)
 
+    @router.delete("/{project_id}", status_code=204)
+    def delete_project(project_id: int):
+        with Session(app.state.engine) as db:
+            get_project(db, project_id)
+        try:
+            deleted = app.state.sync_manager.delete(project_id)
+        except BusyError:
+            raise HTTPException(409, "Repositorio ocupado; inténtalo en unos segundos")
+        except GitError:
+            raise HTTPException(500, "No se pudo borrar la copia local del repositorio")
+        if not deleted:
+            raise HTTPException(409, "Sincronización en curso; inténtalo cuando termine")
+
     @router.post("/{project_id}/sync", status_code=202)
     def sync_project(project_id: int):
         with Session(app.state.engine) as db:

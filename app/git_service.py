@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 import selectors
+import shutil
 import signal
 import subprocess
 import sys
@@ -202,6 +203,12 @@ class GitService:
                               "additions": None if additions == b"-" else int(additions),
                               "deletions": None if deletions == b"-" else int(deletions)})
             return {**commit, "files": files, "files_truncated": i < len(names) - 1}
+
+    def remove(self, project_id: int) -> None:
+        """Delete the local mirror; the upstream repository is never touched."""
+        with self._locked(project_id) as path:
+            if path.exists():
+                shutil.rmtree(path)
 
     def sync(self, project_id: int, url: str) -> dict:
         # github uses URL validation from this module; defer to avoid an import cycle.
