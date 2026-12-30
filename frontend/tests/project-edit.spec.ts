@@ -79,3 +79,19 @@ test('retains failed drafts, cancels without writes and sends only changed descr
   expect(state.patches).toHaveLength(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+for (const repository of [null, 'https://github.com/test/offline.git']) {
+  test(`${repository ? 'changes' : 'adds'} the GitHub URL`, async ({ page }) => {
+    const state = await setup(page, repository);
+    await page.goto('/projects/Original?tab=goals');
+    await page.getByRole('button', { name: 'Editar proyecto', exact: true }).click();
+    const form = page.getByRole('form', { name: 'Editar proyecto', exact: true });
+    await expect(form.getByLabel('URL de GitHub')).toHaveValue(repository ?? '');
+    await form.getByLabel('URL de GitHub').fill('https://github.com/test/nuevo');
+    await form.getByRole('button', { name: 'Guardar proyecto', exact: true }).click();
+    await expect(form).toHaveCount(0);
+    expect(state.patches).toEqual([{ repo_url: 'https://github.com/test/nuevo' }]);
+    await expect(page.getByRole('link', { name: 'https://github.com/test/nuevo', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Historial', exact: true })).toBeVisible();
+  });
+}

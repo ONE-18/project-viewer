@@ -1,12 +1,13 @@
 """Repository API; only metadata persists in SQLite, history stays in Git."""
+from contextlib import nullcontext
 from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Project
+from app.models import Project, PullRequest, PullRequestCache
 
 
 class ProjectBody(BaseModel):
@@ -28,6 +29,7 @@ class ProjectPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(default="", min_length=1, max_length=200)
     description: str = Field(default="", max_length=20000)
+    repo_url: str = Field(default="", min_length=1, max_length=500)
 
     @field_validator("name")
     @classmethod
@@ -119,21 +121,51 @@ def project_router(app, require_auth):
 
     @router.patch("/{project_id}")
     def update_project(project_id: int, body: ProjectPatch):
-        with Session(app.state.engine) as db:
+        changes = body.model_dump(exclude_unset=True)
+        if "repo_url" in changes:
+            try:
+                changes["repo_url"] = validate_github_url(changes["repo_url"])
+            except ValueError:
+                raise HTTPException(422, "Usa una URL HTTPS de github.com sin credenciales ni parámetros")
+        manager = app.state.sync_manager
+        guard = manager.idle(project_id) if "repo_url" in changes else nullcontext(True)
+        with guard as idle, Session(app.state.engine) as db:
             # Match creation's lock: check names and write in the same transaction.
             db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             project = get_project(db, project_id)
-            changes = body.model_dump(exclude_unset=True)
             if "name" in changes and changes["name"] != project.name:
                 duplicate = db.scalar(select(Project.id).where(
                     Project.name == changes["name"], Project.id != project_id))
                 if duplicate is not None:
                     raise HTTPException(409, "Ya existe un proyecto con ese nombre")
+            replaced = "repo_url" in changes and changes["repo_url"] != project.repo_url
+            if replaced:
+                if not idle:
+                    raise HTTPException(409, "Sincronización en curso; inténtalo cuando termine")
+                if db.scalar(select(Project.id).where(
+                        Project.repo_url == changes["repo_url"], Project.id != project_id)) is not None:
+                    raise HTTPException(409, "El repositorio ya está añadido")
+                # Nothing read from the previous repository may survive the change.
+                try:
+                    app.state.git_service.remove(project_id)
+                except BusyError:
+                    raise HTTPException(409, "Repositorio ocupado; inténtalo en unos segundos")
+                except GitError:
+                    raise HTTPException(500, "No se pudo borrar la copia local del repositorio")
+                db.execute(delete(PullRequest).where(PullRequest.project_id == project_id))
+                db.execute(delete(PullRequestCache).where(PullRequestCache.project_id == project_id))
+                project.default_branch = project.last_synced_at = None
+                project.repo_created_at = project.last_commit_at = None
+                project.sync_status, project.sync_error = "pending", None
             for key, value in changes.items():
                 setattr(project, key, value)
             db.commit()
             db.refresh(project)
-            return serialize(project)
+            result = serialize(project)
+        if replaced:
+            # A full queue keeps the persisted "pending" state for the worker to pick up.
+            manager.enqueue(project_id)
+        return result
 
     @router.delete("/{project_id}", status_code=204)
     def delete_project(project_id: int):

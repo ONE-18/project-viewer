@@ -1,6 +1,7 @@
 """One bounded worker for repository synchronization and persistent status."""
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from sqlalchemy import delete, select
@@ -34,6 +35,12 @@ class SyncManager:
                 db.commit()
             self.executor.submit(self._sync, project_id)
             return True
+
+    @contextmanager
+    def idle(self, project_id: int):
+        """Yield whether no job exists, keeping new ones out while the caller works."""
+        with self.lock:
+            yield project_id not in self.pending
 
     def delete(self, project_id: int) -> bool:
         """Delete an idle project; refuse while its synchronization is queued or running."""

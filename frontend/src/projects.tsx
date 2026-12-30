@@ -204,7 +204,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   useLayoutEffect(() => {
     setNoteContext(null); setBranch(previous => previous.length ? [] : previous); setBranches([]); setGraph(null);
     setSha(''); setDetail(null); setError(''); setDetailError('');
-  }, [project?.id]);
+  }, [project?.id, project?.repo_url]);
   function addContextNote(context: NoteContext) {
     if (!project) return;
     setNoteContext({ ...context, projectId: project.id });
