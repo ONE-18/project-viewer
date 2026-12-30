@@ -24,7 +24,7 @@ MAX_OUTPUT = 8 * 1024 * 1024
 PROCESS_TIMEOUT = 120
 _PROCESSES = threading.BoundedSemaphore(4)
 _LOCKS_GUARD = threading.Lock()
-_LOCKS: dict[Path, threading.Lock] = {}
+_LOCKS: dict[tuple[Path, str], threading.Lock] = {}
 
 
 class GitError(Exception):
@@ -46,10 +46,10 @@ class GitService:
         return self.repos_dir / f"{project_id}.git"
 
     @contextmanager
-    def _locked(self, project_id: int):
+    def _locked(self, project_id: int, kind: str = "read"):
         path = self._path(project_id)
         with _LOCKS_GUARD:
-            lock = _LOCKS.setdefault(path, threading.Lock())
+            lock = _LOCKS.setdefault((path, kind), threading.Lock())
         if not lock.acquire(blocking=False):
             raise BusyError("Repositorio ocupado")
         try:
@@ -206,16 +206,20 @@ class GitService:
 
     def remove(self, project_id: int) -> None:
         """Delete the local mirror; the upstream repository is never touched."""
-        with self._locked(project_id) as path:
+        with self._locked(project_id, "sync"), self._locked(project_id) as path:
             if path.exists():
                 shutil.rmtree(path)
+
+    def has_mirror(self, project_id: int) -> bool:
+        return self._path(project_id).is_dir()
 
     def sync(self, project_id: int, url: str) -> dict:
         # github uses URL validation from this module; defer to avoid an import cycle.
         from app.github import fetch_repository_created_at
 
         url = validate_github_url(url)
-        with self._locked(project_id) as path:
+        # Git reads stay safe during a fetch (automatic gc is disabled), so only writers exclude.
+        with self._locked(project_id, "sync") as path:
             self.repos_dir.mkdir(parents=True, exist_ok=True)
             if not path.exists():
                 self._run(self.repos_dir, "init", "--bare", str(path))

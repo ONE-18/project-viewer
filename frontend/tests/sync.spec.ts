@@ -66,3 +66,21 @@ test('un 409 del grafo espera al proyecto y vuelve a cargar sin estado vacío', 
   expect(graphs).toBe(2);
   await expect(page.getByText('Todavía no hay proyectos')).toHaveCount(0);
 });
+
+test('mantiene el historial visible mientras actualiza y si falla', async ({ page }) => {
+  const synced = { ...project, last_synced_at: '2026-01-01T00:00:00Z' };
+  let attempted = false;
+  await page.route('**/api/projects', r => r.fulfill({ json: [synced] }));
+  await page.route('**/api/projects/p1/sync', r => { attempted = true; return r.fulfill({ status: 202, json: { ...synced, sync_status: 'syncing' } }); });
+  let finish = false;
+  await page.route('**/api/projects/p1', r => r.fulfill({ json: !attempted ? synced : { ...synced, sync_status: finish ? 'error' : 'syncing', sync_error: finish ? 'GitHub no disponible' : null } }));
+  await page.goto('/');
+  await openFirstProject(page);
+  await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Se muestra el historial ya descargado' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible();
+  finish = true;
+  await expect(page.getByRole('alert')).toContainText('GitHub no disponible', { timeout: 10000 });
+  await expect(page.getByRole('img', { name: 'Grafo de commits' })).toBeVisible();
+});

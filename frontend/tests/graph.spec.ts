@@ -13,7 +13,7 @@ test('PR integrada muestra badge y detalle sin inventar nodos y refresca caché'
   await page.route('**/api/projects/p1/graph?*', r => r.fulfill({ json: enriched() }));
   await page.route('**/api/projects/p1/commits/bbbbbbb', r => r.fulfill({ json: { ...graph.commits[1], pull_requests: [integratedPR], files: [], files_truncated: false } }));
   await page.route('**/api/projects/p1/sync', r => { stale = false; return r.fulfill({ json: { ...project, sync_status: 'pending' } }); });
-  await page.route('**/api/projects/p1', r => r.fulfill({ json: project }));
+  await page.route('**/api/projects/p1', r => r.fulfill({ json: stale ? project : { ...project, last_synced_at: '2026-01-02T12:00:00Z' } }));
   await page.setViewportSize({ width: 375, height: 850 });
   await page.goto('/');
   await openFirstProject(page);
@@ -34,9 +34,9 @@ test('PR integrada muestra badge y detalle sin inventar nodos y refresca caché'
   expect(rows.every(h => h === 100)).toBe(true);
   await page.screenshot({ path: process.env.PR_SCREENSHOT || '/tmp/pr-trace-mobile.png', fullPage: true });
   await page.getByRole('button', { name: 'Sincronizar', exact: true }).click();
+  await expect(page.getByText(/PR actualizadas/)).toBeVisible();
   await expect(page.getByText('PR #7: ' + integratedPR.title, { exact: true })).toBeVisible();
   await expect(page.getByText(/PR desactualizadas/)).toHaveCount(0);
-  await expect(page.getByText(/PR actualizadas/)).toBeVisible();
   await expect(detail).toContainText('Selecciona un commit');
 });
 

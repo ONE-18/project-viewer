@@ -293,23 +293,25 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
   async function sync() {
     if (!project) return;
     setBusy(true); setActionError('');
-    try { update(await request<Project>(`projects/${segment(project.id)}/sync`, { method: 'POST' })); setGraph(null); setSha(''); }
+    try { update(await request<Project>(`projects/${segment(project.id)}/sync`, { method: 'POST' })); }
     catch (e) { setActionError((e as Error).message); }
     finally { setBusy(false); }
   }
+  // Downloaded history stays readable while it is being updated, or if the update failed.
+  const hasHistory = !!project?.repo_url && (project.sync_status === 'ready' || !!project.last_synced_at);
   useEffect(() => {
-    if (!project || project.sync_status !== 'ready') return;
+    if (!project || !hasHistory) return;
     const abort = new AbortController();
     setGraph(null); setError(''); setSha(''); setDetail(null);
     const graphParams = new URLSearchParams({ limit: '100' });
     branch.forEach(name => graphParams.append('branch', name));
     void request<Graph>(`projects/${segment(project.id)}/graph?${graphParams}`, { signal: abort.signal }).then(next => { setGraph(next); setBranches(next.branches); }).catch(e => {
       if (abort.signal.aborted) return;
-      if (e instanceof ApiError && e.status === 409) update({ ...project, sync_status: 'syncing' });
+      if (e instanceof ApiError && e.status === 409 && !project.last_synced_at) update({ ...project, sync_status: 'syncing' });
       else setError(e.message);
     });
     return () => abort.abort();
-  }, [project?.id, project?.sync_status, branch, retry]);
+  }, [project?.id, project?.repo_url, hasHistory, project?.last_synced_at, branch, retry]);
   useEffect(() => {
     setDetail(null); setDetailError('');
     if (!sha || !project) return;
@@ -344,7 +346,7 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     {bulkError && <p className="error-message" role="alert">{bulkError}</p>}
     {routeError && <div role="alert"><p>{routeError}</p><button onClick={() => navigate('/')}>Volver a proyectos</button></div>}
     {!project && projects.length > 0 ? <ProjectCatalog projects={projects} onSelect={openProject} onSync={() => void syncAll()} busy={busy} /> : !project ? <section className="state-panel" aria-labelledby="empty-heading"><span className="empty-icon" aria-hidden="true">▱</span><p className="eyebrow">TODO EMPIEZA AQUÍ</p><h3 id="empty-heading">Todavía no hay proyectos</h3><p>Añade un repositorio de GitHub para explorar su historial.</p></section> : <section className="project-workspace" aria-label="Historial del proyecto">
-    <div className="project-toolbar"><button onClick={() => navigate('/')}>Volver a proyectos</button><h3>{project.name}</h3>{project.repo_url && <><BranchPicker key={String(project.id)} branches={[...primaryBranches, ...branches.filter(b => !primaryBranches.includes(b))]} selected={branch} disabled={active} onChange={setBranch} /><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></>}</div>
+    <div className="project-toolbar"><button onClick={() => navigate('/')}>Volver a proyectos</button><h3>{project.name}</h3>{project.repo_url && <><BranchPicker key={String(project.id)} branches={[...primaryBranches, ...branches.filter(b => !primaryBranches.includes(b))]} selected={branch} disabled={!hasHistory} onChange={setBranch} /><button disabled={busy || active} onClick={() => void sync()}>Sincronizar</button></>}</div>
     <ProjectEditor key={String(project.id)} project={project} onDeleted={() => {
       setProjects(previous => previous.filter(p => p.id !== project.id));
       // Replace: Back must not return to the deleted project.
@@ -360,7 +362,9 @@ export function Projects({ projects: initialProjects, showTools }: { projects: P
     {project.last_synced_at && <p className="sync-date">Última sincronización: <time dateTime={project.last_synced_at}>{date(project.last_synced_at)}</time></p>}
     <div role="tablist" aria-label="Secciones del proyecto">{([['history', 'Historial'], ['goals', 'Tareas'], ['milestones', 'Hitos'], ['notes', 'Notas'], ['document', 'Resumen'], ['handoffs', 'Relevos']] as const).filter(([value]) => value !== 'history' || project.repo_url !== null).map(([value, label]) => <button key={value} id={`tab-${value}`} role="tab" aria-selected={tab === value} aria-controls="project-panel" onClick={() => { setNoteContext(null); setTab(value); }}>{label}</button>)}</div>
     <div role="tabpanel" id="project-panel" aria-labelledby={`tab-${tab}`}>
-    {tab === 'handoffs' ? <Handoffs key={String(project.id)} project={project} /> : tab === 'document' ? <ProjectDocument key={String(project.id)} project={project} /> : tab === 'notes' ? <Notes key={String(project.id)} projectId={project.id} hasRepository={project.repo_url !== null} initialContext={noteContext && String(noteContext.projectId) === String(project.id) ? noteContext : undefined} /> : tab !== 'history' ? <Planning key={String(project.id)} projectId={project.id} repoUrl={project.repo_url} hasRepository={project.repo_url !== null} tab={tab} view={view} setView={setView} milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter} onAddNote={addContextNote} /> : active ? <p role="status">{project.sync_status === 'pending' ? 'Pendiente de sincronización…' : 'Sincronizando…'}</p> : project.sync_status === 'error' ? <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'}</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div> : <>
+    {tab === 'handoffs' ? <Handoffs key={String(project.id)} project={project} /> : tab === 'document' ? <ProjectDocument key={String(project.id)} project={project} /> : tab === 'notes' ? <Notes key={String(project.id)} projectId={project.id} hasRepository={project.repo_url !== null} initialContext={noteContext && String(noteContext.projectId) === String(project.id) ? noteContext : undefined} /> : tab !== 'history' ? <Planning key={String(project.id)} projectId={project.id} repoUrl={project.repo_url} hasRepository={project.repo_url !== null} tab={tab} view={view} setView={setView} milestoneFilter={milestoneFilter} setMilestoneFilter={setMilestoneFilter} onAddNote={addContextNote} /> : active && !hasHistory ? <p role="status">{project.sync_status === 'pending' ? 'Pendiente de sincronización…' : 'Sincronizando…'}</p> : project.sync_status === 'error' && !hasHistory ? <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'}</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div> : <>
+    {active && <p role="status">{project.sync_status === 'pending' ? 'Pendiente de actualizar.' : 'Actualizando…'} Se muestra el historial ya descargado.</p>}
+    {project.sync_status === 'error' && <div role="alert"><p>{project.sync_error || 'No se ha podido sincronizar el proyecto.'} Se muestra el historial descargado antes.</p><button disabled={busy} onClick={() => void sync()}>Reintentar sincronización</button></div>}
     {error ? <div role="alert"><p>{error}</p><button onClick={() => setRetry(r => r + 1)}>Reintentar grafo</button></div> : !graph ? <p role="status">Cargando historial…</p> : <div className="workspace-columns"><section className="graph-panel" aria-label="Historial de commits"><CommitGraph graph={graph} selected={sha} onSelect={setSha} /></section><section key={`${project.id}-${sha}`} className="detail-panel" aria-label="Detalle del commit" aria-live="polite" tabIndex={0}><h3>Detalle del commit</h3>{!sha ? <p>Selecciona un commit para ver sus cambios.</p> : detailError ? <div role="alert"><p>{detailError}</p><button onClick={() => { const old = sha; setSha(''); setTimeout(() => setSha(old), 0); }}>Reintentar detalle</button></div> : !detail ? <p role="status">Cargando detalle…</p> : <><button onClick={() => addContextNote({ link_type: 'commit', link_target: detail.sha })}>Añadir nota</button><code className="full-sha">{detail.sha}</code><p><a href={`${project.repo_url!.replace(/\/$/, '').replace(/\.git$/, '')}/commit/${encodeURIComponent(detail.sha)}`} target="_blank" rel="noopener noreferrer">Ver commit en GitHub</a></p><p>{detail.author} &lt;{detail.email}&gt;</p><time dateTime={detail.date}>{date(detail.date)}</time><pre className="commit-message">{detail.message}</pre>{!!detail.pull_requests?.length && <section aria-label="Pull requests integradas"><h4>PR integrada</h4>{detail.pull_requests.map(pr => <article key={pr.number}><a href={pr.url} target="_blank" rel="noopener noreferrer">PR #{pr.number}: {pr.title}</a><p><code>{pr.head_ref}</code> → <code>{pr.base_ref}</code></p><p>Integrada: <time dateTime={pr.merged_at}>{date(pr.merged_at)}</time></p></article>)}</section>}<h4>Padres</h4>{detail.parents.length ? <ul>{detail.parents.map(parent => <li key={parent}><code>{parent}</code></li>)}</ul> : <p>Commit raíz</p>}<h4>Archivos modificados</h4>{!detail.files.length && <p>Sin archivos modificados.</p>}<ul className="file-list">{detail.files.map(file => <li key={file.path}><span className="file-path">{file.path}</span><span>{file.status}</span><span>{file.additions === null && file.deletions === null ? 'Sin estadísticas' : <><span className="additions">{file.additions === null ? '?' : `+${file.additions}`}</span> / <span className="deletions">{file.deletions === null ? '?' : `−${file.deletions}`}</span></>}</span></li>)}</ul>{detail.files_truncated && <p className="notice">Lista de archivos truncada.</p>}</>}</section></div>}
     </>}
     </div>

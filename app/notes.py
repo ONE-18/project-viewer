@@ -66,7 +66,7 @@ def notes_router(app, require_auth):
         if kind == "commit" and not re.fullmatch(r"[0-9a-f]{40}", target):
             raise HTTPException(422, "Usa el SHA completo de 40 caracteres")
         project = db.get(Project, project_id)
-        if project.sync_status in {"pending", "syncing"} or project.last_synced_at is None:
+        if project.last_synced_at is None:
             raise HTTPException(409, "Sincroniza el repositorio para vincular una referencia Git")
         try:
             if kind == "commit":

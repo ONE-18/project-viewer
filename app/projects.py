@@ -156,6 +156,7 @@ def project_router(app, require_auth):
                 db.execute(delete(PullRequestCache).where(PullRequestCache.project_id == project_id))
                 project.default_branch = project.last_synced_at = None
                 project.repo_created_at = project.last_commit_at = None
+                project.remote_pushed_at = None
                 project.sync_status, project.sync_error = "pending", None
             for key, value in changes.items():
                 setattr(project, key, value)
@@ -198,9 +199,9 @@ def project_router(app, require_auth):
             project = get_project(db, project_id)
             if project.repo_url is None:
                 raise HTTPException(409, "Este proyecto no tiene repositorio configurado")
-            if project.sync_status in {"pending", "syncing"}:
-                raise HTTPException(409, "Sincronización en curso")
             if project.last_synced_at is None:
+                if project.sync_status in {"pending", "syncing"}:
+                    raise HTTPException(409, "Sincronización en curso")
                 raise HTTPException(409, "Primero sincroniza el repositorio")
         try:
             from app.pull_requests import enrich_history

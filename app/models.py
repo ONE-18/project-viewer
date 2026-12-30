@@ -24,6 +24,7 @@ class Project(Base):
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     default_branch: Mapped[str | None] = mapped_column(String(255))
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    remote_pushed_at: Mapped[str | None] = mapped_column(String(40))
     repo_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_commit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sync_status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")

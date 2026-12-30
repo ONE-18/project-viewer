@@ -98,6 +98,46 @@ def fetch_repositories(token, page, private_only, affiliation, account=None):
         raise HTTPException(502, "No se pudo obtener una respuesta válida de GitHub.") from None
 
 
+def fetch_push_dates(token: str, urls: list[str]) -> dict[str, str]:
+    """Best-effort last push per repository; a missing entry means it must be downloaded."""
+    wanted = {url.lower(): url for url in urls}
+    found: dict[str, str] = {}
+    deadline = time.monotonic() + 60
+    opener = build_opener(NoRedirect())
+
+    def collect(endpoint, params):
+        for page in range(1, 101):
+            if time.monotonic() > deadline or len(found) == len(wanted):
+                return
+            request = Request(f"https://api.github.com{endpoint}?{urlencode({**params, 'per_page': 100, 'page': page})}",
+                              headers={**({"Authorization": "Bearer " + token} if token else {}),
+                                       "Accept": "application/vnd.github+json",
+                                       "X-GitHub-Api-Version": "2026-03-10", "User-Agent": "Project-Viewer/0.1"})
+            try:
+                with opener.open(request, timeout=15) as response:
+                    raw = response.read(MAX_RESPONSE + 1)
+                    if len(raw) > MAX_RESPONSE:
+                        return
+                    for repo in json.loads(raw):
+                        key = f"https://github.com/{repo['full_name']}.git".lower()
+                        pushed = repo.get("pushed_at")
+                        if key in wanted and isinstance(pushed, str) and len(pushed) <= 40:
+                            found[key] = pushed
+                    if 'rel="next"' not in response.headers.get("Link", ""):
+                        return
+            except HTTPError as exc:
+                exc.close()
+                return
+            except (URLError, OSError, HTTPClientError, ValueError, KeyError, TypeError, AttributeError):
+                return
+
+    if token:
+        collect("/user/repos", {"affiliation": "owner,collaborator,organization_member"})
+    for owner in sorted({key.split("/")[3] for key in wanted if key not in found}):
+        collect(f"/users/{owner}/repos", {"type": "owner"})
+    return {wanted[key]: pushed for key, pushed in found.items()}
+
+
 def account_repositories(token, account):
     result = {}
     deadline = time.monotonic() + 120

@@ -81,15 +81,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         upgrade_database(engine)
         app.state.engine = engine
         from app.git_service import GitService
+        from app.github import fetch_push_dates
         app.state.git_service = GitService(settings.data_dir / "repos", settings.github_token)
-        manager = SyncManager(engine, app.state.git_service, github_token=settings.github_token)
+        manager = SyncManager(engine, app.state.git_service, github_token=settings.github_token,
+                              push_dates=lambda urls: fetch_push_dates(settings.github_token, urls))
         app.state.sync_manager = manager
-        await asyncio.to_thread(manager.enqueue_all)
 
         async def periodically_sync():
+            # The first pass runs here so that asking GitHub never delays startup.
             while True:
-                await asyncio.sleep(settings.sync_interval_seconds)
                 await asyncio.to_thread(manager.enqueue_all)
+                await asyncio.sleep(settings.sync_interval_seconds)
 
         task = asyncio.create_task(periodically_sync())
         try:

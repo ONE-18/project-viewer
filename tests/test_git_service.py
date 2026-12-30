@@ -229,11 +229,15 @@ def test_lock_covers_all_operations_and_instances(local_repo, local_service):
     sha = git(local_repo, "rev-parse", "HEAD")
     with local_service._locked(1), ThreadPoolExecutor(max_workers=1) as pool:
         for operation in [lambda: other.graph(1), lambda: other.detail(1, sha),
-                          lambda: other.sync(1, str(local_repo))]:
+                          lambda: other.remove(1)]:
             with pytest.raises(git_service.BusyError):
                 pool.submit(operation).result(timeout=5)
         with other._locked(2):
             pass
+    with local_service._locked(1, "sync"), ThreadPoolExecutor(max_workers=1) as pool:
+        for operation in [lambda: other.sync(1, str(local_repo)), lambda: other.remove(1)]:
+            with pytest.raises(git_service.BusyError):
+                pool.submit(operation).result(timeout=5)
     assert other.graph(1)["commits"][0]["sha"] == sha
 
 

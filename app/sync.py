@@ -7,12 +7,14 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import Project
+from app.models import Project, PullRequestCache
 
 
 class SyncManager:
-    def __init__(self, engine, service, github_token=None):
+    def __init__(self, engine, service, github_token=None, push_dates=None):
         self.github_token = github_token
+        self.push_dates = push_dates
+        self.dates: dict[int, str] = {}
         self.engine = engine
         self.service = service
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="git-sync")
@@ -56,14 +58,33 @@ class SyncManager:
             return True
 
     def enqueue_all(self):
+        """Queue the repositories that may have changed since their last download."""
+        if self.closing:
+            return False
+        dates = {}
+        if self.push_dates is not None:
+            with Session(self.engine) as db:
+                urls = list(db.scalars(select(Project.repo_url).where(Project.repo_url.is_not(None))))
+            if urls:
+                # Network access stays outside the lock.
+                dates = self.push_dates(urls)
         with self.lock:
             if self.closing:
                 return False
             with Session(self.engine) as db:
                 for project in db.scalars(select(Project).where(Project.repo_url.is_not(None))):
-                    if project.id not in self.pending:
-                        project.sync_status = "pending"
-                        project.sync_error = None
+                    if project.id in self.pending:
+                        continue
+                    pushed = dates.get(project.repo_url)
+                    if pushed is None:
+                        self.dates.pop(project.id, None)
+                    elif (project.sync_status == "ready" and project.last_synced_at is not None
+                            and project.remote_pushed_at == pushed and self.service.has_mirror(project.id)):
+                        continue
+                    else:
+                        self.dates[project.id] = pushed
+                    project.sync_status = "pending"
+                    project.sync_error = None
                 db.commit()
             self._fill_queue()
             return True
@@ -73,6 +94,8 @@ class SyncManager:
         with Session(self.engine) as db:
             waiting = list(db.scalars(select(Project.id).where(
                 Project.sync_status == "pending", Project.repo_url.is_not(None)).order_by(Project.id)))
+        # Latest pushes first; repositories without a known date keep their ID order.
+        waiting.sort(key=lambda project_id: self.dates.get(project_id, ""), reverse=True)
         for project_id in waiting:
             if len(self.pending) >= 32:
                 break
@@ -86,6 +109,8 @@ class SyncManager:
                 project = db.get(Project, project_id)
                 project.sync_status = "syncing"
                 url = project.repo_url
+                # Read before downloading: a later push must trigger another sync.
+                pushed = self.dates.get(project_id)
                 db.commit()
             try:
                 result = self.service.sync(project_id, url)
@@ -113,6 +138,10 @@ class SyncManager:
                     project.last_synced_at = datetime.now(timezone.utc)
                     project.sync_status = "ready"
                     project.sync_error = None
+                    cache = db.get(PullRequestCache, project_id) if self.github_token else None
+                    # Stale pull request data is retried on the next cycle.
+                    if pushed is not None and not (cache and cache.stale):
+                        project.remote_pushed_at = pushed
                     db.commit()
         finally:
             with self.lock:

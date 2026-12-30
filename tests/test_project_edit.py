@@ -90,6 +90,7 @@ def test_edit_repository_url_adds_replaces_and_discards_old_git_data(tmp_path, m
             project.sync_status, project.default_branch = "ready", "main"
             project.last_synced_at = project.last_commit_at = datetime.now(timezone.utc)
             db.add(PullRequestCache(project_id=1, stale=False))
+            project.remote_pushed_at = "2026-01-01T00:00:00Z"
             db.commit()
 
         same = client.patch("/api/projects/1", json={"repo_url": "https://github.com/test/first.git"})
@@ -105,6 +106,7 @@ def test_edit_repository_url_adds_replaces_and_discards_old_git_data(tmp_path, m
         assert [changed[key] for key in ("default_branch", "last_synced_at", "last_commit_at")] == [None] * 3
         assert not mirror.exists() and queued == [1, 1]
         with Session(app.state.engine) as db:
+            assert db.get(Project, 1).remote_pushed_at is None
             assert db.get(PullRequestCache, 1) is None
 
         client.post("/api/projects", json={"name": "Otra"})

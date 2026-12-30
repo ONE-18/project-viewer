@@ -70,6 +70,10 @@ def test_project_creation_duplicate_sync_and_history_contract(tmp_path, monkeypa
         assert wait_sync(client, project_id)["sync_status"] == "ready"
     assert len(calls) == 2
     with TestClient(create_app(Settings(data_dir=tmp_path))) as client:
+        # The first pass runs in the background after startup.
+        deadline = time.monotonic() + 5
+        while len(calls) < 3 and time.monotonic() < deadline:
+            time.sleep(0.02)
         assert wait_sync(client, project_id)["sync_status"] == "ready"
     assert len(calls) == 3
 
