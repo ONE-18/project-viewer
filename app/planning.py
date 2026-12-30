@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.git_service import BusyError, GitError
-from app.models import Goal, GoalOrder, Milestone, Project
+from app.models import Goal, GoalOrder, Milestone, MilestoneOrder, Project
 
 
 def strict_date(value):
@@ -66,6 +66,44 @@ class GoalOrderPut(BaseModel):
     mode: OrderMode
     revision: Annotated[StrictInt, Field(ge=0)]
     goal_ids: list[StrictInt] | None = None
+
+
+MilestoneOrderMode = Literal["created_asc", "date_asc", "date_desc", "version_asc", "version_desc", "manual"]
+
+
+class MilestoneOrderPut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: MilestoneOrderMode
+    revision: Annotated[StrictInt, Field(ge=0)]
+    milestone_ids: list[StrictInt] | None = None
+
+
+def version_key(version):
+    # Numbers compare by value, so v2 goes before v10.
+    return [(0, int(part), "") if part.isdecimal() else (1, 0, part)
+            for part in re.split(r"([0-9]+)", version.casefold()) if part]
+
+
+def ordered_milestone_ids(milestones, mode, manual_ids=()):
+    ordered = sorted(milestones, key=lambda m: m.id)
+    if mode == "manual":
+        ranks = {id: i for i, id in enumerate(manual_ids)}
+        ordered.sort(key=lambda m: ranks.get(m.id, len(ranks)))
+    elif mode.startswith("version"):
+        ordered.sort(key=lambda m: version_key(m.version), reverse=mode == "version_desc")
+    elif mode.startswith("date"):
+        # Milestones without a target date stay last in either direction.
+        ordered.sort(key=lambda m: m.target_date or date.min, reverse=mode == "date_desc")
+        ordered.sort(key=lambda m: m.target_date is None)
+    return [m.id for m in ordered]
+
+
+def serialize_milestone_order(db, project_id):
+    order = db.get(MilestoneOrder, project_id)
+    mode = order.mode if order else "created_asc"
+    milestones = db.scalars(select(Milestone).where(Milestone.project_id == project_id)).all()
+    return {"mode": mode, "revision": order.revision if order else 0,
+            "milestone_ids": ordered_milestone_ids(milestones, mode, order.manual_ids if order else ())}
 
 
 def ordered_goal_ids(goals, mode, manual_ids=()):
@@ -195,6 +233,36 @@ def planning_router(app, require_auth):
             db.commit()
             return serialize_goal_order(db, project_id)
 
+    @router.get("/milestone-order")
+    def read_milestone_order(project_id: int):
+        with Session(app.state.engine) as db:
+            get_project(db, project_id)
+            return serialize_milestone_order(db, project_id)
+
+    @router.put("/milestone-order")
+    def write_milestone_order(project_id: int, body: MilestoneOrderPut):
+        with Session(app.state.engine) as db:
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            get_project(db, project_id)
+            state = serialize_milestone_order(db, project_id)
+            if body.revision != state["revision"]:
+                raise HTTPException(409, "El orden ha cambiado. Recarga antes de reintentar.")
+            if body.milestone_ids is not None:
+                if body.mode != "manual":
+                    raise HTTPException(422, "La disposición solo se admite en modo Manual")
+                if (len(body.milestone_ids) != len(state["milestone_ids"])
+                        or set(body.milestone_ids) != set(state["milestone_ids"])):
+                    raise HTTPException(409, "Incluye todos los hitos del proyecto, sin duplicados. Recarga antes de reintentar.")
+            order = db.get(MilestoneOrder, project_id)
+            if order is None:
+                order = MilestoneOrder(project_id=project_id)
+                db.add(order)
+            order.manual_ids = (body.milestone_ids if body.milestone_ids is not None else state["milestone_ids"]) if body.mode == "manual" else []
+            order.mode = body.mode
+            order.revision = state["revision"] + 1
+            db.commit()
+            return serialize_milestone_order(db, project_id)
+
     @router.get("/goals")
     def list_goals(project_id: int):
         with Session(app.state.engine) as db:
@@ -281,7 +349,12 @@ def planning_router(app, require_auth):
     @router.delete("/milestones/{milestone_id}", status_code=204)
     def delete_milestone(project_id: int, milestone_id: int):
         with Session(app.state.engine) as db:
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
             milestone = get_milestone(db, project_id, milestone_id)
+            order = db.get(MilestoneOrder, project_id)
+            if order is not None:
+                order.manual_ids = [id for id in order.manual_ids if id != milestone_id]
+                order.revision += 1
             db.execute(update(Goal).where(Goal.project_id == project_id,
                                           Goal.milestone_id == milestone_id)
                        .values(milestone_id=None))

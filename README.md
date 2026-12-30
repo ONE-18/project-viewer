@@ -45,6 +45,10 @@ La migración `0012` hace nullable `repo_url` y añade descripción vacía a pro
 
 En Tareas, **Filtrar por hito** muestra todos, los que no tienen hito o los de uno concreto, en Lista y Kanban. Se guarda en la URL (`?milestone=ID|none`); un hito inexistente no filtra. Cada hito tiene **Ver tareas**. En orden Manual, Subir/Bajar intercambian con la siguiente tarea visible. Una tarea nueva toma el hito filtrado.
 
+## Orden de hitos
+
+En Hitos, **Orden de hitos** permite ordenar por creación (predeterminado), fecha objetivo (sin fecha al final), versión (numérico: v2 antes que v10) o Manual con Subir/Bajar. Se guarda por proyecto, se incluye en las copias JSON y también ordena los desplegables de hito en Tareas. API con sesión humana: `GET/PUT /api/projects/{id}/milestone-order` (`mode`, `revision`, `milestone_ids` solo en Manual).
+
 ## Borrar proyectos
 
 Dentro del proyecto, **Eliminar proyecto** pide confirmación y borra de forma irreversible el proyecto con sus tareas, hitos, notas, relevos y la copia Git local. No modifica el repositorio de GitHub. API: `DELETE /api/projects/{id}` (204), solo con sesión humana; los tokens de agente no pueden borrar. Responde 409 mientras el proyecto se sincroniza. Para recuperar datos borrados hace falta una copia de seguridad previa.

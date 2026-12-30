@@ -23,7 +23,7 @@ def test_upgrade_0013_preserves_business_data(tmp_path):
         before = {t: db.exec_driver_sql(f"SELECT {','.join(cols)} FROM {t}").all() for t, cols in tables.items()}
     upgrade_database(engine)
     with engine.connect() as db:
-        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0014'
+        assert db.exec_driver_sql('SELECT version_num FROM alembic_version').scalar() == '0015'
         assert {t: db.exec_driver_sql(f"SELECT {','.join(cols)} FROM {t}").all() for t, cols in tables.items()} == before
         assert db.exec_driver_sql('SELECT completion_commit_sha,created_at FROM goals').one() == (None, None)
         assert db.exec_driver_sql('PRAGMA foreign_key_check').all() == []

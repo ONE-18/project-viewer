@@ -17,9 +17,9 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.models import Goal, GoalOrder, Handoff, HandoffNote, Milestone, Note, Project
+from app.models import Goal, GoalOrder, Handoff, HandoffNote, Milestone, MilestoneOrder, Note, Project
 from app.handoffs import HandoffDeclared, json_snapshot, serialize_handoff
-from app.planning import CompletionCommitSha, OrderMode, serialize_goal_order
+from app.planning import CompletionCommitSha, MilestoneOrderMode, OrderMode, serialize_goal_order, serialize_milestone_order
 from app.git_service import validate_github_url
 
 CONFIRM_SECONDS = 600
@@ -57,6 +57,11 @@ class BackupGoalOrder(StrictModel):
     manual_ids: Annotated[list[Identifier], Field(max_length=100000)]
 
 
+class BackupMilestoneOrder(StrictModel):
+    mode: MilestoneOrderMode
+    manual_ids: Annotated[list[Identifier], Field(max_length=100000)]
+
+
 class BackupProject(StrictModel):
     id: Identifier
     name: Label
@@ -64,6 +69,7 @@ class BackupProject(StrictModel):
     description: Annotated[str, Field(max_length=20000)] = ""
     created_at: datetime
     goal_order: BackupGoalOrder | None = None
+    milestone_order: BackupMilestoneOrder | None = None
 
     @field_validator("repo_url")
     @classmethod
@@ -172,6 +178,16 @@ class Backup(StrictModel):
                 if (len(order.manual_ids) != len(set(order.manual_ids))
                         or set(order.manual_ids) != project_goals[project.id]):
                     raise ValueError("Orden manual incompleto, duplicado o ajeno al proyecto")
+            elif order.manual_ids:
+                raise ValueError("Un orden automático no admite posiciones manuales")
+        for project in self.projects:
+            order = project.milestone_order
+            if order is None:
+                continue
+            owned = {m.id for m in self.milestones if m.project_id == project.id}
+            if order.mode == "manual":
+                if len(order.manual_ids) != len(set(order.manual_ids)) or set(order.manual_ids) != owned:
+                    raise ValueError("Orden de hitos incompleto, duplicado o ajeno al proyecto")
             elif order.manual_ids:
                 raise ValueError("Un orden automático no admite posiciones manuales")
         for goal in self.goals:
@@ -337,6 +353,11 @@ def backups_router(app, require_auth, directory):
                     "mode": order["mode"],
                     "manual_ids": order["goal_ids"] if order["mode"] == "manual" else [],
                 }
+                order = serialize_milestone_order(db, project["id"])
+                project["milestone_order"] = {
+                    "mode": order["mode"],
+                    "manual_ids": order["milestone_ids"] if order["mode"] == "manual" else [],
+                }
             raw = json.dumps(data, default=json_value, ensure_ascii=False).encode("utf-8")
         if len(raw) > MAX_BYTES:
             raise HTTPException(422, "La copia supera el límite de 32 MiB")
@@ -400,7 +421,7 @@ def backups_router(app, require_auth, directory):
                 for source in backup.projects:
                     if source.id not in ids:
                         continue
-                    row = Project(**source.model_dump(exclude={"id", "goal_order"}),
+                    row = Project(**source.model_dump(exclude={"id", "goal_order", "milestone_order"}),
                                   sync_status="pending" if source.repo_url else "not_configured")
                     db.add(row)
                     db.flush()
@@ -430,6 +451,12 @@ def backups_router(app, require_auth, directory):
                     order = source.goal_order
                     db.add(GoalOrder(project_id=projects[source.id], mode=order.mode,
                                      manual_ids=[goals[id] for id in order.manual_ids], revision=0))
+                for source in backup.projects:
+                    if source.id not in ids or source.milestone_order is None:
+                        continue
+                    order = source.milestone_order
+                    db.add(MilestoneOrder(project_id=projects[source.id], mode=order.mode,
+                                          manual_ids=[milestones[id] for id in order.manual_ids], revision=0))
                 for source in backup.notes:
                     if source.project_id not in ids:
                         continue
